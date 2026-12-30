@@ -44,7 +44,7 @@ function entry(list, id) {
   return row
 }
 
-export function createRules(catalogue) {
+export function createRules(catalogue, currentBlessing = () => null) {
   const weapons = arsenal.map(base => ({ ...base, mean: entry(catalogue.weapons, base.id).mean }))
 
   function rollWeapon(level = 1, rarity = 0, index = 0) {
@@ -65,12 +65,12 @@ export function createRules(catalogue) {
   }
 
   function stats(level = 1, weapon = rollWeapon()) {
-    const ranks = level - 1
+    const ranks = level - 1, blessing = currentBlessing()
     return {
-      maxHp: 120 + ranks * 20,
+      maxHp: 120 + ranks * 20 + (blessing === 'aid' ? hp : 0),
       maxMp: 80 + ranks * 10,
-      damage: weapon.damage + damageBonus(ranks * 2, weapon.speed),
-      cooldown: .48 / weapon.speed,
+      damage: weapon.damage + damageBonus(ranks * 2, weapon.speed) + (blessing === 'magic-weapon' ? power : 0),
+      cooldown: .48 / weapon.speed * (blessing === 'haste' ? 1 - haste / 100 : 1),
       crit: weapon.crit,
       leech: weapon.leech,
       need: 100 + ranks * 50,
@@ -89,6 +89,15 @@ export function createRules(catalogue) {
     spell('lightning-bolt', 'Foudre', 32, 8, 2, 30),
   ]
 
+  // Les niveaux des fiches SRD servent de coefficients de départ pour Vesper.
+  const tier = id => entry(catalogue.spells, id).level
+  const hp = 20 * tier('aid'), haste = 8 * tier('haste'), power = 5 * tier('magic-weapon')
+  const blessings = [
+    {id:'aid',name:'Égide',description:`+${hp} PV actuels et maximums`},
+    {id:'haste',name:'Célérité',description:`−${haste} % de délai entre les frappes`},
+    {id:'magic-weapon',name:'Lame sacrée',description:`+${power} dégâts par frappe`},
+  ]
+
   function monster(id, name, healthScale, xp) {
     const { hp, cr } = entry(catalogue.monsters, id)
     return { id, name, hp: Math.round(hp * healthScale), damage: Math.min(28, 9 + cr), xp }
@@ -100,5 +109,5 @@ export function createRules(catalogue) {
     lord: monster('lich', 'Seigneur des cendres', 5, 140),
   }
 
-  return { rollWeapon, spells, stats, monsters }
+  return { rollWeapon, spells, stats, monsters, blessings }
 }

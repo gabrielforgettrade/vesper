@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createVotives} from './votives.js'
 import {createWorld,haloTexture} from './world.js'
 import {pillars,floorY} from './terrain.js'
 import {asset} from './assets.js'
@@ -45,7 +46,7 @@ function bind(game,hud){
     if(!e.repeat){
       if(c in keyMap)game.action(keyMap[c],input)
       if(c==='KeyF')game.action(0,input)
-      if(c==='KeyE'&&!game.pickup())hud.notify('hint','Aucun butin à portée')
+      if(c==='KeyE'&&!hud.interact()&&!game.pickup())hud.notify('hint','Aucun butin à portée')
     }
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
@@ -229,7 +230,7 @@ async function start(){
   const world=createWorld(scene,new T.TextureLoader(manager))
   const fx=createFx(scene),sound=createSound()
   sound.enable(settings.sound)
-  const renderModels=visuals(scene)
+  const renderModels=visuals(scene),votives=createVotives(scene)
   const data=await catalogPromise
   let hud
   const game=createGame(data,fx,sound,(...a)=>hud?.notify(...a))
@@ -277,6 +278,7 @@ async function start(){
     }
     cameraRig(cam,game.player.pos,game.shake,dt,game.enemies)
     renderModels(game,dt)
+    votives(game,dt)
     world.update(dt,cam,game.player.pos,game.open,game.player)
     fx.update(dt)
     pipeline.render(scene,cam,quality)

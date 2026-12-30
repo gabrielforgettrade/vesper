@@ -1,3 +1,4 @@
+import {altars,medallion} from './ritual.js'
 import { zones, pillars, crypt } from './terrain.js'
 
 const { PI, cos, sin, hypot, min, max } = Math
@@ -177,7 +178,7 @@ function diamond(c,x,y,r,fill,outline) {
   stroke(c,outline,2.5)
 }
 
-export function drawMap(canvas,player,enemies,loot,yaw,open) {
+export function drawMap(canvas,player,enemies,loot,yaw,open,ritual) {
   plan ??= parchment()
   const c=canvas.getContext('2d')
   c.save()
@@ -207,6 +208,15 @@ export function drawMap(canvas,player,enemies,loot,yaw,open) {
     if (d>127) continue
     diamond(c,x,y,7,'#ffcd47','#211409')
     disk(c,x,y,2.3,'#fff5ab')
+  }
+  if(ritual&&!ritual.blessing&&player.pos.z<8.5&&player.pos.z>-10){
+    const inside=player.pos.x>12
+    const markers=inside?(ritual.lit===7?[medallion]:altars.filter((_,i)=>!(ritual.lit&(1<<i)))):[{x:12,z:-.5}]
+    for(const point of markers){
+      const [x,y,d]=project(point,26), f=min(1,120/max(d,1))
+      diamond(c,x*f,y*f,10,'#123338','#89ffea')
+      disk(c,x*f,y*f,3,'#defff4')
+    }
   }
   let goal=open ? null : {x:0,z:-11}
   for (const foe of enemies) {

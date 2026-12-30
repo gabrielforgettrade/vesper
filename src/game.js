@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {lightVotive,litCount} from './ritual.js'
 import {createRules} from './rules.js'
 import {createEnemies,updateEnemies} from './ai.js'
 import {constrain,floorY} from './terrain.js'
@@ -13,8 +14,8 @@ const colors=[0xe0d7c0,0x75ceff,0xf5bf55,0xff884d]
 export {colors}
 
 export function createGame(data,fx,sound,notify=()=>{}) {
-  const rules=createRules(data)
-  const g={rules,fx,sound,player:null,step,action,reset,equip,hurt,shootMage,pickup}
+  const rules=createRules(data,()=>g.ritual.blessing)
+  const g={rules,fx,sound,player:null,step,action,reset,scaleEnemies,equip,hurt,shootMage,pickup}
   let p, swing, recover, targetYaw, rollDir, endTime
   function reset(nextCycle=false) {
     const inherit=nextCycle && g.result==='victory'
@@ -26,23 +27,26 @@ export function createGame(data,fx,sound,notify=()=>{}) {
       speed:0,hit:0,attack:0,combo:0,roll:0,cast:0,dead:0,immune:0,
       cds:[0,0,0,0,0,0],duration:[.48,...rules.spells.map(s=>s.cooldown),1.16,2],
     }
-    Object.assign(g,{round,player:p,enemies:createEnemies(rules),loot:[],shots:[],kills:0,open:false,
+    Object.assign(g,{round,player:p,enemies:createEnemies(rules),loot:[],shots:[],ritual:{lit:0,blessing:null},kills:0,open:false,
       result:null,finished:false,shake:0,time:0,damageDealt:0})
     equip(0,true)
     p.hp=p.stats.maxHp;p.mp=p.stats.maxMp
+    scaleEnemies(round)
+    targetYaw=0;swing=null;recover=0;endTime=0
+    fx.clear()
+  }
+  function scaleEnemies(round){
     if(round>1)for(const e of g.enemies){
       e.hp=e.maxHp=Math.round(e.maxHp*(1+.45*(round-1)))
       e.damage=Math.round(e.damage*(1+.32*(round-1)))
     }
-    targetYaw=0;swing=null;recover=0;endTime=0
-    fx.clear()
   }
   function equip(index,silent=false) {
     if(!p.bag[index])return
     p.equipped=index;p.weapon=p.bag[index].kind
     p.stats=rules.stats(p.level,p.bag[index])
     p.duration[0]=p.stats.cooldown
-    if(!silent)sound.play('equip')
+    if(!silent){sound.play('equip');notify('equipped')}
   }
   function pickup(range=2.9) {
     // La récompense du seigneur doit rester le dernier objet du sac.
@@ -266,6 +270,7 @@ export function createGame(data,fx,sound,notify=()=>{}) {
     }
     constrain(p.pos,g.open,.48)
     if(p.pos.z<=-9.99&&!g.open&&z<0)notify('gate')
+    if(lightVotive(g))notify('votive',litCount(g.ritual.lit))
     pickup(1.38)
     projectiles(dt)
     updateEnemies(dt,g)

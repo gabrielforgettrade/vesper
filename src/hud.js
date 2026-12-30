@@ -1,3 +1,6 @@
+import {createCheckpoint} from './checkpoint.js'
+import {canBless,takeBlessing,litCount} from './ritual.js'
+import './ritual.css'
 import {drawMap} from './map.js'
 import {archive} from './archive.js'
 import {inventory} from './inventory.js'
@@ -30,7 +33,7 @@ const button=(id,text)=>'<button class="action" id="'+id+'">'+text+'</button>'
 const col=['#e0d7c0','#75ceff','#f5bf55','#ff884d']
 
 export function createHud(game,data,input,settings,apply,clear) {
-  const root=$('hud')
+  const root=$('hud'),point=createCheckpoint(game)
   root.innerHTML=`
     <div id="shade"></div><div id="wound"></div>
     <div id="status">
@@ -43,7 +46,8 @@ export function createHud(game,data,input,settings,apply,clear) {
     <div id="place"><span id="location"></span>${gild}</div>
     <div id="boss" hidden>Seigneur des cendres<div><i></i></div></div>
     <div id="map">${ring}<canvas id="radar" width="320" height="320"></canvas></div>
-    <div id="quest"><div>${svg('star')}<span>Le serment des cendres</span></div><p id="goal"></p></div>
+    <div id="quest"><div>${svg('star')}<span>Le serment des cendres</span></div><p id="goal"></p><p id="vigil" hidden></p></div>
+    <button id="invoke" hidden><kbd>E</kbd> Invoquer les Veilleurs</button>
     <div id="units"></div><div id="numbers"></div>
     <div id="message" hidden></div>
     <div id="skills">
@@ -66,13 +70,29 @@ export function createHud(game,data,input,settings,apply,clear) {
   }
   function clearUi(){
     $('numbers').replaceChildren();$('units').replaceChildren()
-    floats.length=0;labels.clear();$('message').hidden=true;mapTime=-1;gateNote=0
+    floats.length=0;labels.clear();$('message').hidden=true;mapTime=-1;gateNote=0;noteTime=0
   }
   function reset(replay=false){
+    point.forget()
     game.reset(replay);clearUi()
     input.yaw=0;input.pitch=0
     show('')
   }
+  function resumeButton(){
+    const save=point.read()
+    return save?button('resume','Reprendre au sceau · Niv. '+save.level):''
+  }
+  function resume(){
+    if(!point.load()){$('resume').textContent='Sauvegarde indisponible';return}
+    clearUi();input.yaw=0;input.pitch=0;show()
+    message('Retour au sceau · Cycle '+game.round,'#ffd388')
+  }
+  function interact(){
+    if(active||!canBless(game))return false
+    show('ritual')
+    return true
+  }
+  $('invoke').onclick=interact
   function show(which='',from=''){
     clear()
     refer=from;active=which
@@ -83,10 +103,26 @@ export function createHud(game,data,input,settings,apply,clear) {
     if(which==='bag')return inventory(box,game,()=>show(refer))
     if(which==='book')return archive(box,data,()=>show(refer))
     const close='<button id="back" aria-label="Fermer">×</button>'
+    if(which==='ritual'){
+      const symbols=['M4 4 L12 1 L20 4 V11 Q20 18 12 23 Q4 18 4 11 Z M12 6 V16 M8 10 H16',
+        'M13 1 L4 14 H11 L9 23 L20 9 H12 Z','M3 21 L9 15 M5 11 L13 19 M8 13 L17 3 L22 2 L21 7 L11 16']
+      box.innerHTML=close+'<h2>Le don des Veilleurs</h2>'+gild+
+        '<p>Les trois feux brûlent. Choisissez une bénédiction pour ce cycle.</p><div class="gifts">'+
+        game.rules.blessings.map((gift,i)=>'<button data-gift="'+gift.id+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[i]+'"/></svg><b>'+gift.name+'</b><span>'+gift.description+'</span></button>').join('')+'</div>'
+      $('back').onclick=()=>show()
+      for(const btn of box.querySelectorAll('[data-gift]'))btn.onclick=()=>{
+        const gift=game.rules.blessings.find(b=>b.id===btn.dataset.gift)
+        if(!takeBlessing(game,gift.id))return
+        if(game.open)point.save()
+        show()
+        message(gift.name+' · '+gift.description,'#ffe2a1',3)
+      }
+      box.querySelector('[data-gift]').focus({preventScroll:true})
+    }
     if(which==='help'){
       const controls=[
         ['ZQSD ou WASD','Se déplacer'],['Clic gauche ou F','Attaquer en continu'],['Clic droit glissé ou ← →','Orienter la caméra'],['Molette','Régler la distance'],
-        ['1 · 2 · 3','Feu, givre, foudre'],['Espace','Esquiver'],['R','Boire une potion'],['E','Ramasser à proximité'],['I · J','Inventaire, archives'],['Échap','Menu et pause'],
+        ['1 · 2 · 3','Feu, givre, foudre'],['Espace','Esquiver'],['R','Boire une potion'],['E','Ramasser ou invoquer les Veilleurs'],['I · J','Inventaire, archives'],['Échap','Menu et pause'],
       ]
       box.innerHTML=close+'<h2>Commandes</h2>'+gild+
         '<div class="guide">'+controls.map(([k,v])=>'<div><b>'+k+'</b>'+v+'</div>').join('')+'</div>'+
@@ -96,10 +132,11 @@ export function createHud(game,data,input,settings,apply,clear) {
     }
     if(which==='menu'){
       box.innerHTML=close+'<h2>Vesper</h2>'+gild+
-        button('play','Reprendre')+button('guide','Commandes')+button('items','Inventaire')+button('catalog','Archives et crédits')+
+        button('play','Reprendre')+resumeButton()+button('guide','Commandes')+button('items','Inventaire')+button('catalog','Archives et crédits')+
         '<div class="prefs"><button id="snd"></button><button id="quality"></button></div>'+
         (document.fullscreenEnabled?button('fs',document.fullscreenElement?'Quitter le plein écran':'Plein écran'):'')+button('new','Recommencer')
       $('back').onclick=$('play').onclick=()=>show()
+      if($('resume'))$('resume').onclick=resume
       $('guide').onclick=()=>show('help','menu')
       $('items').onclick=()=>show('bag','menu')
       $('catalog').onclick=()=>show('book','menu')
@@ -118,22 +155,24 @@ export function createHud(game,data,input,settings,apply,clear) {
       prefs()
     }
     if(which==='restart'){
-      box.innerHTML='<h2>Recommencer la partie ?</h2><p>Le niveau, le butin et la progression de cette partie seront perdus.</p>'+button('cancel','Annuler')+button('yes','Recommencer')
+      box.innerHTML='<h2>Recommencer la partie ?</h2><p>Le niveau, le butin et le point de reprise au sceau seront perdus.</p>'+button('cancel','Annuler')+button('yes','Recommencer')
       $('cancel').onclick=()=>show('menu');$('yes').onclick=()=>reset()
     }
     if(which==='end'){
       const win=game.result==='victory'
+      if(win)point.forget()
       const item=game.player.bag.at(-1)
       box.innerHTML='<h2>'+(win?'Victoire':'Vous avez succombé')+'</h2>'+gild+
         '<p>'+(win?'Le Seigneur des cendres est tombé.':'Les cendres recouvrent le pont.')+'</p>'+
         '<p>Cycle '+game.round+' · Niveau '+game.player.level+' · '+game.kills+' / 7 vaincus</p>'+
         (win?'<p class="reward">Arme légendaire obtenue<br><b>'+item.name+'</b></p>'+button('bag','Choisir mon arme')+
-        '<p>Au cycle suivant, vous conservez votre niveau et l’arme équipée. Les ennemis se renforcent.</p>'+button('next','Cycle suivant'):'')+
+        '<p>Au cycle suivant, vous conservez votre niveau et l’arme équipée. Les ennemis se renforcent.</p>'+button('next','Cycle suivant'):resumeButton())+
         button('retry',win?'Nouvelle partie':'Réessayer')
       if(win){
         $('bag').onclick=()=>show('bag','end')
         $('next').onclick=()=>reset(true)
       }
+      if($('resume'))$('resume').onclick=resume
       $('retry').onclick=()=>reset()
     }
     box.querySelector('.action')?.focus({preventScroll:true})
@@ -161,7 +200,12 @@ export function createHud(game,data,input,settings,apply,clear) {
     if(id==='level')message('Niveau '+payload+' atteint','#ffda82',2.7)
     if(id==='item'&&noteTime-game.time<1.65)message(payload.name+'   ·   I   Inventaire',col[payload.rarity],1.6)
     if(id==='hint')message(payload,'',1.2)
-    if(id==='open')message('Le sceau est brisé   ·   +1 potion','#ffd388',2.7)
+    if(id==='open'){
+      const saved=point.save()
+      message('Sceau brisé · +1 potion'+(saved?' · Partie sauvegardée':''),'#ffd388',2.7)
+    }
+    if(id==='votive')message(payload===3?'Rejoignez le médaillon central':'Feu allumé · '+payload+' / 3','#9fffee',2)
+    if(game.open&&['item','equipped','votive'].includes(id))point.save()
     if(id==='gate'&&gateNote<game.time){message('Vainquez les six sentinelles pour briser le sceau');gateNote=game.time+4}
   }
   for (const id of ['menu','book','bag'])$('u-'+id).onclick=()=>toggle(id)
@@ -196,7 +240,15 @@ export function createHud(game,data,input,settings,apply,clear) {
     $('wound').style.opacity=p.hit*.75+(p.hp<30?.22:0)
     fill('hp',p.hp,p.stats.maxHp);fill('mp',p.mp,p.stats.maxMp)
     $('lvl').textContent=p.level;$('xp').style.width=100*p.xp/p.stats.need+'%'
-    $('location').textContent=zoneAt(p.pos.z).name
+    const zone=zoneAt(p.pos.z,p.pos.x),ritual=game.ritual
+    $('location').textContent=zone.name
+    const gift=game.rules.blessings.find(b=>b.id===ritual.blessing)
+    const ready=canBless(game)
+    $('invoke').hidden=!ready
+    $('message').style.visibility=ready?'hidden':''
+    $('vigil').hidden=boss.aggro||p.pos.z>=8.5||p.pos.z<=-9.5
+    $('vigil').textContent=gift?'✦ '+gift.name+' · '+gift.description:
+      zone.entry?(ritual.lit===7?'Rejoindre le médaillon':'Approcher les feux · '+litCount(ritual.lit)+' / 3'):'◇ Crypte à l’est · Bénédiction'
     $('goal').innerHTML=game.open?'Vaincre le Seigneur des cendres':'Éliminer les sentinelles &nbsp;<strong>'+game.kills+' / 6</strong>'
     $('qty').textContent=p.potions
     $('place').hidden=boss.aggro
@@ -204,7 +256,7 @@ export function createHud(game,data,input,settings,apply,clear) {
     $('boss').querySelector('i').style.width=100*boss.hp/boss.maxHp+'%'
     $('message').hidden=noteTime<=game.time
     if(game.time-mapTime>=.066){
-      drawMap($('radar'),p,game.enemies,game.loot,input.yaw,game.open);mapTime=game.time
+      drawMap($('radar'),p,game.enemies,game.loot,input.yaw,game.open,game.ritual);mapTime=game.time
     }
     for(const [i,{b,watch,timer}] of skills.entries()){
       const left=p.cds[i]
@@ -236,5 +288,5 @@ export function createHud(game,data,input,settings,apply,clear) {
       place(f.el,f.pos,f.offset+t*1.3,cam);f.el.style.opacity=Math.min(1,2.5-2.5*t)
     }
   }
-  return {draw,notify,toggle,get paused(){return !!active},get active(){return active}}
+  return {draw,notify,toggle,interact,get paused(){return !!active},get active(){return active}}
 }

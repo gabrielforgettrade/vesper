@@ -11,7 +11,7 @@ const number = new Intl.NumberFormat('fr-FR')
 const normalize = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
 function collections(catalogue) {
-  const { rollWeapon, spells, monsters } = createRules(catalogue)
+  const { rollWeapon, spells, monsters, blessings } = createRules(catalogue)
   const weapons = Array.from({ length: 6 }, (_, index) => rollWeapon(1, 0, index))
   return [
     {
@@ -19,7 +19,7 @@ function collections(catalogue) {
       detail: w => w.damageType ? `${damage[w.damageType]} · ${w.dice} (moy. ${number.format(w.mean)})` : 'Sans dégâts directs',
     },
     {
-      title: 'Sorts', source: catalogue.spells, adapted: spells,
+      title: 'Sorts', source: catalogue.spells, adapted: [...spells,...blessings],
       detail: s => `${schools[s.school]} · ${s.level ? 'Niveau ' + s.level : 'Tour de magie'}`,
     },
     {
