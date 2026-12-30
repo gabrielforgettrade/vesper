@@ -1,6 +1,8 @@
 // Chevalier du soleil brisé. Les dimensions sont exprimées en mètres.
 // Les pièces rigides sont regroupées par articulation à la fin de la construction.
 import * as T from 'three'
+import { createCape } from './cape.js'
+import { floorY } from './terrain.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const { PI, sin, cos, abs, max, min, pow } = Math
@@ -123,50 +125,136 @@ function patina() {
   return map
 }
 
-function cloak(chest) {
-  const nx=54, ny=24
-  const g = new T.PlaneGeometry(1,1,nx,ny)
-  const mat = new T.MeshPhongMaterial({
-    map:fabric(), side:T.DoubleSide, alphaTest:.48, vertexColors:true,
-    emissive:0x260000, specular:0x241312, shininess:9
-  })
-  const cloth = new T.Mesh(g, mat)
-  chest.add(cloth)
-  cloth.castShadow = cloth.receiveShadow = true
-  cloth.frustumCulled = false
-  const p = g.attributes.position
-  p.setUsage(T.DynamicDrawUsage)
-  const colors = [], params = [], rnd = randomStream(361)
-  for (let i=0;i<=nx;i++) {
-    const u=2*i/nx-1, r=abs(u)
-    const pleat=cos(14*u)*.055+sin(23*u)*.025+sin(31*u)*.011
-    params.push({u, r, pleat, length:1.45-r*r*.24-rnd()*.046-(i%9===0 ? rnd()*.16 : 0)})
-  }
-  for (let j=0;j<=ny;j++) {
-    for (const {pleat} of params) {
-      const lum = (1.09+pleat*5.3)*(j<2 ? .58+j*.21:1)
-      colors.push(lum,lum,lum)
+// Les trois armes partagent la fenêtre de dégâts de game.js. Le poids se
+// lit dans l'armé, l'inclinaison du fil et le transfert sur le pied avant.
+const styles = {
+  sword: { guard:-.39, arc:.27, twist:.54, load:.042, span:.14 },
+  axe:   { guard: .42, arc:.63, twist:.76, load:.075, span:.17 },
+  mace:  { guard: .81, arc:.46, twist:.66, load:.112, span:.19 }
+}
+const {smoothstep:smooth, lerp} = T.MathUtils
+const settle=u=>.28*u+.72*smooth(u,0,1)
+
+function createStroke() {
+  const pose={swing:0,cut:0,chop:0,high:0,reach:0}
+  const from={...pose}
+  let previous=0, lastCombo=0, rest=1
+  return function stroke(dt, attack, combo, style, interrupted) {
+    // La simulation peut livrer une image sans attaque entre deux frappes,
+    // ou directement le début de la suivante. Garder la sortie précédente.
+    if (combo!==lastCombo || attack<previous || (!previous && attack)) {
+      Object.assign(from,pose)
+      rest=0
     }
+    previous=attack
+    lastCombo=combo
+    if (!attack) {
+      rest+=dt
+      const fade=1-smooth(rest,0,interrupted?.085:.19)
+      for (const key in pose) pose[key]=from[key]*fade
+      return pose
+    }
+    const overhead=combo===2
+    const load=smooth(attack,0,.38-style.span)
+    const pass=smooth(attack,.38-style.span,.38+style.span)
+    const strength=1-.5*smooth(attack,.58,1)
+    const side=combo===1?-1:1
+    const sweep=(1-2*pass)*strength
+    pose.swing=lerp(from.swing,strength,load)
+    pose.cut=lerp(from.cut,overhead?0:side*sweep,load)
+    pose.chop=lerp(from.chop,overhead?strength:0,load)
+    pose.high=lerp(from.high,overhead?sweep:0,load)
+    pose.reach=lerp(from.reach,4*pass*(1-pass),load)
+    return pose
   }
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  return (t, run, crouch, swing) => {
-    for (let j=0;j<=ny;j++) {
-      const v=j/ny, wave=t*2.7-v*6, flutter=sin(wave)
-      const wind=.405+run*.12+flutter*.082
-      for (let i=0;i<=nx;i++) {
-        const {u,r,pleat,length}=params[i]
-        const curl=sin(wave+u*5)
-        const x=u*(.254+.342*v+.022*sin(v*PI)) - wind*v*v - swing*v*v*.19 + .021*v*curl
-        const y=.7 - length*v + v*v*(.11-u*.095+.065*curl+run*.29+crouch*.59) - .025*r
-        const attachment=min(1,v*8)
-        const z=.19+.024*(1-r*r)+attachment*(.101+.046*r) + (.16+.65*run+.19*crouch)*v +
-          (.4+.62*v)*pleat + v*(.074*curl+.11*flutter) + .121*v*v - .078*v*r*r
-        p.setXYZ(j*(nx+1)+i,x,y,z)
+}
+
+// Une foulée complète par tour. Le cycle est piloté par la distance parcourue,
+// y compris en diagonale, pendant une attaque ou contre un obstacle.
+function createGait(hips,legs) {
+  const last=new T.Vector3(), offset=new T.Vector3(), crossSlope=new T.Vector3()
+  const target=new T.Quaternion(), angles=new T.Euler()
+  const stance=.31, sole=.109
+  let phase=0, run=0, dx=0, dz=-1, tracked=false
+  function advance(dt,{pos,yaw=0,attack,cast,roll,dead,speed=0}) {
+    let dist=dt*speed*(attack||cast?2.64:5.52)
+    if (pos && tracked && dt>0) {
+      const x=pos.x-last.x, z=pos.z-last.z
+      dist=Math.min(Math.hypot(x,z),dt*5.52)
+      if (dist>.0001) {
+        const a=Math.atan2(x,z)-yaw
+        dx=sin(a)
+        dz=cos(a)
       }
     }
-    p.needsUpdate = true
-    g.computeVertexNormals()
+    if (pos) last.copy(pos)
+    tracked=!!pos
+    const pace=roll||dead?0:dt?min(1,dist/(dt*5.52)):run
+    run+=(pace-run)*(1-Math.exp(-dt*22))
+    if (pace) phase=(phase+dist/(1.35+1.17*run))%1
+    return run
   }
+  function plant(yaw,z,tuck,dying) {
+    const stride=1.35+1.17*run
+    const width=smooth(run,0,.47)
+    const cy=cos(yaw), sy=sin(yaw)
+    const hipYaw=hips.rotation.y
+    crossSlope.set(cy,0,sy)
+    let level=hips.position.y
+    for (const leg of legs) {
+      const {s,hip}=leg
+      const u=(phase+(s<0?.5:0))%1
+      const v=max(0,(u-stance)/(1-stance))
+      const lift=sin(PI*v)**2
+      // Appui linéaire, puis retour du talon derrière la cuisse.
+      const travel=stride*(stance*.5-u+smooth(v,0,1))*width
+      leg.x=s*(.215-.055*run)+travel*dx
+      leg.z=.116*s*(1-width)+travel*dz
+      const worldZ=z+leg.z*cy-leg.x*sy
+      const slope=(floorY(worldZ-.1)-floorY(worldZ+.1))*5
+      leg.pitch=-(.45+.25*sin(TAU*v))*lift*width
+      leg.y=sole*Math.hypot(1,slope)+floorY(worldZ)-floorY(z)+(.16+.14*run)*lift*width
+      leg.slope=slope
+      // Les deux pieds doivent rester accessibles avec des tibias de 42,7 cm.
+      const x=leg.x-hips.position.x-hip.position.x*cos(hipYaw)
+      const back=leg.z-hips.position.z+hip.position.x*sin(hipYaw)
+      level=min(level,leg.y-hip.position.y+Math.sqrt(max(0,.85**2-x*x-back*back)))
+    }
+    const fold=max(tuck,dying)
+    hips.position.y=lerp(level,hips.position.y,fold)
+    let clearance=0
+    for (const {s,hip,knee,ankle,x,y,z:back,pitch,slope} of legs) {
+      offset.set(x,y,back).sub(hips.position)
+      offset.applyAxisAngle(T.Object3D.DEFAULT_UP,-hipYaw).sub(hip.position)
+      const flex=Math.acos(min(1,offset.length()/.854))
+      const depth=Math.hypot(offset.x,offset.y)
+      const thigh=Math.atan2(-offset.z,depth)+flex
+      hip.rotation.set(lerp(thigh,1.82+s*.15,tuck)*(1-dying),
+        0,Math.atan2(offset.x,-offset.y)*(1-fold)+s*.13*fold,'ZXY')
+      knee.rotation.x=lerp(-2*flex,-2.22,tuck)*(1-dying)
+      // Contre-rotation à la cheville pour poser la semelle à plat.
+      target.setFromAxisAngle(crossSlope,Math.atan(slope))
+      angles.set(pitch,s*.13,0,'YXZ')
+      ankle.quaternion.setFromEuler(angles).premultiply(target)
+      target.setFromAxisAngle(T.Object3D.DEFAULT_UP,hipYaw).multiply(hip.quaternion).multiply(knee.quaternion)
+      ankle.quaternion.premultiply(target.invert())
+      angles.set(-.4*tuck,.14*s,0)
+      ankle.quaternion.slerp(target.setFromEuler(angles),fold)
+      if (fold || hips.rotation.x) {
+        // Le bassin pivote pendant l'esquive ou la chute. Prendre le point
+        // bas de la semelle elliptique, y compris à la réception sur le talon.
+        ankle.updateWorldMatrix(true,false)
+        const m=ankle.matrixWorld.elements
+        const ground=floorY(m[14])
+        const slope=(floorY(m[14]-.1)-floorY(m[14]+.1))*5
+        const low=m[13]-sole*(m[5]+slope*m[6])-.062*(m[9]+slope*m[10])-
+          Math.hypot(.093*(m[1]+slope*m[2]),.181*(m[9]+slope*m[10]))
+        clearance=max(clearance,ground-low)
+      }
+    }
+    hips.position.y+=clearance
+  }
+  return {advance,plant,get phase(){return phase}}
 }
 
 export function createHero() {
@@ -587,70 +675,81 @@ export function createHero() {
       for (const g of geos) g.dispose()
     }
   }
-  const animateCape = cloak(chest)
-  const q = new T.Quaternion(), orientation = new T.Euler()
-  const smooth=T.MathUtils.smoothstep
-  const settle=u=>.28*u+.72*smooth(u,0,1)
-  let time=0, step=0, run=0, wind=0, drag=0
+  const updateCape=createCape(chest,fabric())
+  const gait=createGait(hips,legs), stroke=createStroke()
+  const orientation=new T.Euler(), q=new T.Quaternion()
+  const grip=new T.Quaternion(), axis=new T.Vector3(0,1,0)
+  const capeState={speed:0,roll:0,cut:0,dead:0}
+  let time=0
   function update(dt, state={}) {
-    const {speed=0,attack=0,combo=0,roll=0,cast=0,hit=0,dead=0,weapon='sword'} = state
+    const {attack=0,combo=0,roll=0,cast=0,hit=0,dead=0,weapon='sword',yaw=0}=state
+    const kind=Object.hasOwn(weapons,weapon)?weapon:'sword'
+    const style=styles[kind]
     time+=dt
-    const tumble=sin(PI*roll), spell=sin(PI*settle(cast)), dying=smooth(dead,0,1)
-    const pace=speed*(1-dying)*(1-tumble)
-    run+=(pace-run)*(1-Math.exp(-dt*(pace>run?16:20)))
-    wind+=(run-wind)*(1-Math.exp(-dt*7))
-    step+=dt*(8.2+run*3.94)
+    const run=gait.advance(dt,state)
+    const step=TAU*(gait.phase-.155)
     const stride=sin(step)*run, breath=sin(time*2.35)
-    const swing=sin(PI*settle(attack)), chop=combo===2, side=combo===1?-1:1
-    const contact=smooth(attack,.135,.633)
-    const cut=side*swing*(1-2*contact)
-    const brace=swing*swing
-    const bend=tumble*1.14+brace*.15
-    const bounce=run*(-.043*cos(step*2)-.087)
-    hips.position.y=.971+bounce-.247*tumble-dying*.734-brace*.079
-    hips.rotation.set(-TAU*settle(roll)+dying*1.49, stride*.109,dying*.141)
-    hips.position.x=.024*cos(step)*run-.028*cut+.006*sin(time*1.2)
+    const tumble=sin(PI*roll), tuck=smooth(tumble,.04,.88)
+    const spell=sin(PI*settle(cast)), dying=smooth(dead,0,1)
+    const {swing,cut,chop,high,reach}=stroke(dt,attack,combo,style,roll||cast||dead)
+    const weight=reach+.66*max(0,-high)
+    const twist=.21*swing-style.twist*cut
+    const bounce=run*(-.037*cos(2*step)-.111)
+    const turn=-TAU*settle(roll)
+    // Le casque passe sous le bassin au premier tiers de la roulade.
+    const arch=max(0,-cos(turn-1.04*tuck))
+    const level=.944+bounce-.034*swing-style.load*weight
+    const z=state.pos?.z??0
+    const slope=Math.atan(floorY(z-.5)-floorY(z+.5))
+    const incline=min(1,(floorY(z-1)-floorY(z+1))/.25)
+    hips.position.set(.029*cos(step)*run+.047*cut,
+      lerp(lerp(level,.726+.435*arch+.035*incline,tuck),.33+.125*incline,dying),-.062*weight)
+    hips.rotation.set(turn+dying*(1.49+slope*cos(yaw)),.09*stride+.19*twist,.055*dying)
+    gait.plant(yaw,z,tuck,dying)
     chest.position.y=breath*.006+.013*run*sin(2*step-.62)
-    chest.rotation.set(-.025-.112*run-.87*tumble-.09*spell+hit*.23+.098*cut-(chop?.15*brace:0),
-       -.22*stride-(chop?.3:.71)*cut+.29*spell, -.035-.043*stride-.068*cut-.17*hit)
-    head.rotation.set(-.02-.24*tumble+.13*run-.17*dying+.014*run*sin(2*step-.87),
-      -.084*sin(time*1.11)-.027*sin(time*1.96)+.39*cut+stride*.086,.032*breath+.013*run*sin(step-.24))
-    for (const {s,hip,knee,ankle} of legs) {
-      // Cinématique inverse de la jambe. Le pied d'appui recule à la vitesse
-      // de la course, puis remonte sous le bassin avant la prochaine foulée.
-      const lift=pow(max(0,(s*cos(step)+.43)/1.43),2)
-      const split=s*(.127+.22*brace)
-      const forward=.488*s*sin(step)-.117*lift
-      const height=.75-.043*cos(2*step)-(.283-.049*s*sin(step))*lift
-      const flex=Math.acos(min(.999,Math.hypot(forward,height)/.854))
-      const running=Math.atan2(forward,height)+flex
-      const thigh=(.08+split)*(1-run)+running*run+1.25*bend
-      hip.rotation.set(thigh,.087*s,s*(.102+.142*brace-.064*run))
-      knee.rotation.x=-.143*(1-run)-2*flex*run-1.7*bend
-      const footPitch=-(thigh+knee.rotation.x)-(.68*lift+.012)*run
-      ankle.rotation.set(footPitch,.14*s,-hip.rotation.z)
-    }
+    chest.rotation.set(-.035-.12*run-.91*tuck-.09*spell+hit*.23+.09*cut-.14*weight+.17*high,
+      -.21*stride+.81*twist+.29*spell, -.035-.043*stride-.085*cut-.17*hit)
+    head.rotation.set(-.02-.55*tuck+.13*run-.17*dying+.1*weight,
+      -.084*sin(time*1.11)-.027*sin(time*1.96)-.76*twist+stride*.086,.032*breath+.013*run*sin(step-.24))
+
     for (const {s,arm,elbow,fist,shoulder} of arms) {
       const left=s<0
-      const raise=left?spell*1.33-.25*cut:swing*(chop ? 2.6-contact*1.63:1.43)
-      const reach=left ? .34*spell-.25*cut : chop ? -.151*swing : cut*.72+.146*swing
-      const a=-.21-s*sin(step-.19)*run*.49*(1-swing)+.72*tumble+raise-.78*dying+.017*breath
-      arm.rotation.set(a,left?0:max(0,-cut)*.74,s*(.227+reach+.146*run+.02*breath+.23*dying),'YZX')
-      elbow.rotation.x=.431+(.35-.078*s*sin(step-.57))*run+.68*tumble+(left?.23*spell:.19*cut)-.25*dying
+      const walk=-.19-s*sin(step+.26)*run*.53+.017*breath
+      // Le bras libre équilibre la taille et se dégage sur le revers.
+      const raise=left?walk+spell*1.33-.36*cut+.17*chop:
+        lerp(walk,1.04,swing)+.31*cut+.19*reach+.22*chop+.35*high+.51*max(0,high)
+      const across=left?-.32*spell:.23*swing-.85*cut-.17*chop
+      const spread=.23+.14*run+.02*breath+.23*dying
+      const side=left?spread+.29*swing+.23*spell:spread-.16*swing+.085*cut
+      const a=lerp(lerp(raise,.65,tuck),-.04,dying)
+      arm.rotation.set(a,across,s*side,'YXZ')
+      elbow.rotation.x=.43+(.32-.08*s*sin(step-.57))*run+1.05*tuck-.25*dying+
+        (left?.32*spell+.33*swing:.22*swing+.39*high-.27*reach)
       fist.rotation.z=.065*s
-      shoulder.rotation.set(a*.22,0,arm.rotation.z*.55)
+      shoulder.rotation.set(a*.25,across*.33,s*side*.56)
     }
-    // Orientation de la lame dans le repère du buste. Le poignet compense le coude.
-    const slashY= chop ? 0 : swing*1.71-cut*.78
-    orientation.set(.068+.21*run-.65*tumble+(chop ? -1.73*swing+cut*.59 : 0),
-      slashY+.047*run*sin(step-.51), -2.083+.49*run+.024*breath+.072*run*sin(step-.66) + (chop?2.12*swing:.564*swing-.07*cut), 'YXZ')
-    q.copy(arms[1].arm.quaternion).multiply(arms[1].elbow.quaternion).multiply(arms[1].fist.quaternion).invert()
-    hand.quaternion.setFromEuler(orientation).premultiply(q)
-    for (const key of Object.keys(weapons)) weapons[key].visible=key===(Object.hasOwn(weapons,weapon)?weapon:'sword')
+    // Le manche reste centré dans le gantelet. Ordonner la direction du coup
+    // dans le repère du héros puis compenser toute la chaîne jusqu'au poignet.
+    const bank=style.arc*(swing-chop)+PI*.5*chop
+    const azimuth=lerp(-1.16+.08*stride,.07,swing)-1.25*cut
+    const uphill=slope*max(0,cos(yaw+azimuth))
+    const elevation=lerp(style.guard+.13*run+.033*breath,-.06,swing)+
+      style.arc*cut+.42*high+1.16*max(0,high)+uphill
+    const flat=max(tuck,dying)
+    orientation.set(lerp(elevation,0,flat)-PI*.5,lerp(azimuth,-PI*.5,flat),0,'YXZ')
+    grip.setFromEuler(orientation).multiply(q.setFromAxisAngle(axis,bank))
+    const right=arms[1]
+    q.copy(hips.quaternion).multiply(chest.quaternion).multiply(right.arm.quaternion)
+      .multiply(right.elbow.quaternion).multiply(right.fist.quaternion)
+    hand.quaternion.copy(q.invert()).multiply(grip)
+    for (const key in weapons) weapons[key].visible=key===kind
     glowMat.uniforms.pulse.value=.84+.11*sin(11*time)+.05*sin(23*time)+.51*swing
-    drag+=(cut-drag)*(1-Math.exp(-dt*9))
-    animateCape(time,wind,tumble+dying,drag)
+    capeState.speed=run
+    capeState.roll=roll
+    capeState.cut=cut
+    capeState.dead=dead
+    updateCape(dt,capeState)
   }
   update(0)
-  return { root, update }
+  return {root,update}
 }

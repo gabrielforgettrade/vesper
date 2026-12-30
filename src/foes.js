@@ -655,7 +655,12 @@ export function createFoe(kind) {
     bones[obj.name] = obj
   })
   const {hips, torso, head, cloak, weapon, gem, flame} = bones
-  const shieldQ = new T.Quaternion(), shieldEuler = new T.Euler()
+  const gripQ = new T.Quaternion(), gripEuler = new T.Euler()
+  // Maintenir l'écu ou le bâton dans le repère du buste quand le coude se plie.
+  function orient(item,arm,fore,x,y,z) {
+    gripQ.copy(arm.quaternion).multiply(fore.quaternion).invert()
+    item.quaternion.setFromEuler(gripEuler.set(x,y,z)).premultiply(gripQ)
+  }
   const limbs = sides.map(s => ({
     s, leg:bones['leg'+s], shin:bones['shin'+s], arm:bones['arm'+s], fore:bones['fore'+s],
   }))
@@ -667,69 +672,93 @@ export function createFoe(kind) {
     }
   }
   root.scale.setScalar(lord ? 1.57 : mage ? .99 : 1.03)
-  let time = Math.random() * 30, stride = time
-  function update(dt, {speed=0,attack=0,hit=0,dead=0} = {}) {
+  let time = Math.random() * 30, stride = time, gait = 0
+  function update(dt, {speed=0,attack=0,hit=0,dead=0,action} = {}) {
     time += dt
     stride += dt*(lord ? 7.7 : 8.7)*(.53+.47*speed)
-    const walk = speed * (1-dead), breath = sin(time*2.5)
-    // Le tranchant passe au centre à 65 % du geste, au moment du test de portée.
-    const wind = smooth(0,.44,attack) * (1-smooth(.525,.702,attack))
-    const strike = smooth(.525,.737,attack) * (1-smooth(.76,1,attack))
+    if (gait!==speed) gait = Math.abs(gait-speed)<.001 ? speed : T.MathUtils.damp(gait,speed,24,dt)
+    const walk = gait * (1-dead)
+    const swing = sin(stride)*walk
+    // La lame traverse l'axe à 65 %. Le sort et le choc y terminent leur course.
+    const shock = lord && action==='shock'
+    const slash = lord && !shock
+    const direct = mage || shock
+    const ready = smooth(0,.34,attack)
+    const release = smooth(.49,direct ? .65 : .70,attack)
+    const hold = 1-smooth(direct ? .71 : .76,1,attack)
+    const wind = ready*(1-release)
+    const strike = (direct ? release : smooth(.525,.737,attack))*hold
     const sweep = wind - strike
+    const focus = ready*hold
+    const breath = sin(time*2.5)*(1-focus)
     const fall = smooth(.08,.9,dead)
-    const flinch = hit*(1-dead)
+    const flash = hit*(1-dead)
+    const flinch = flash*(1-.8*focus)
     const pulse=1+.081*sin(time*6.1)+.051*cos(time*13.7)+wind*.62
     for(const s of sides) bones['eye'+s].scale.set(.38,.269,.3).multiplyScalar(pulse*(1-fall))
-    // Le bassin accompagne le transfert du poids. La chute bascule en arrière.
-    hips.rotation.set(1.49*fall,.07*sin(stride)*walk+.315*fall,.026*sin(stride)*walk+.19*fall)
-    torso.rotation.set(
-      (mage ? -.042 : -.164) - .133*walk + .31*flinch + wind*.19 - strike*.41,
-      (lord ? -.81 : -.55)*sweep + .108*sin(stride)*walk, .026*breath+.16*flinch,
-    )
+    // Reculer le bassin en pliant les deux genoux pour garder les pointes au sol.
+    const bend = mage ? 0 : shock ? .12*wind+.56*strike : (lord ? .47 : .31)*wind+.28*strike
+    hips.position.z=(lord ? .17 : .24)*bend
+    hips.rotation.set(1.49*fall,.07*swing+.315*fall,.026*swing+.19*fall)
+    const lean = (slash ? -.13 : .19)*wind - (shock ? .6 : mage ? .15 : .41)*strike
+    const twist = mage ? .1*wind-.32*strike : shock ? -.12*sweep : lord ? -.98*wind+.9*strike : -.55*sweep
+    torso.rotation.set((mage ? -.042 : -.164)-.133*walk+.31*flinch+lean,
+      twist+.108*swing, .026*breath+.16*flinch+(slash ? -.16 : .08)*wind)
     head.rotation.set(-torso.rotation.x*.63+.04*breath+.37*flinch,
       -torso.rotation.y*.74+.049*sin(time*1.03),-.1*flinch+.032*breath)
     cloak.rotation.set(-.05-.28*walk+.052*sin(time*3.2),.124*sin(time*2.7),.035*sin(time*4.4))
     let stanceHeight=0
+    const spread=.292+.084*breath+.63*flinch+.29*fall
     for (const {s, leg, shin, arm, fore} of limbs) {
-      const step = s * sin(stride) * walk
+      const step = s * swing
       const lift = mage ? 0 : Math.max(0,s*cos(stride))*walk
-      leg.rotation.set(.13 + step*(mage ? .084 : .51) + s*sweep*.187 + (mage ? -.28 : 0)+.49*lift,0,s*(lord ? .176 : .126))
-      shin.rotation.x = -.248 - 1.034*lift
-      // La semelle s'appuie alternativement sur la pointe et le talon.
-      const pitch=leg.rotation.x+shin.rotation.x
-      const contact=.413*cos(leg.rotation.x)+.46*cos(pitch)+Math.max(-.2*sin(pitch),.092*sin(pitch))
-      stanceHeight=Math.max(stanceHeight,contact*cos(leg.rotation.z))
-      const right = s>0
-      const raised = mage ? .1 : 1.99
-      arm.rotation.set(.23-.246*step+(right ? raised*wind + strike*.86 : .35*wind-.62*strike) + flinch*.27,
-        right ? -.152+strike*.39 : .065, s*((mage ? .432 : .292) + .084*breath + .37*wind + flinch*.63 + fall*.29))
-      fore.rotation.set(.402+.12*step + (mage ? .78 : 0) +
-        (right ? .492*wind-.181*strike : .36*wind+.18*strike), 0,-s*.08)
-      if (!right && bones.shield) {
-        arm.rotation.x+=.33-.32*wind
-        arm.rotation.z+=.17
-        fore.rotation.x+=.58-.21*wind
-        shieldEuler.set(.142+.14*flinch,.24+.21*sweep,-.061+.196*wind-.21*fall)
-        shieldQ.copy(arm.quaternion).multiply(fore.quaternion).invert()
-        bones.shield.quaternion.setFromEuler(shieldEuler).premultiply(shieldQ)
-      } else if(!right && lord) {
-        arm.rotation.x+=.26+.082*breath
-        fore.rotation.x+=.36-.369*strike
-      } else if(!right && mage) {
-        arm.rotation.x+=.18+.6*strike
-        arm.rotation.z-=.109+.51*wind
-        fore.rotation.x+=.25-.61*strike
+      leg.rotation.set(mage ? -.15+.084*step-.135*wind : .13+.51*step+bend+.49*lift,
+        0,s*(lord ? .176+.028*bend : .126+.018*bend))
+      shin.rotation.x = -.248 - 1.034*lift - 1.32*bend
+      if (!mage) {
+        // La semelle s'appuie alternativement sur la pointe et le talon.
+        const pitch=leg.rotation.x+shin.rotation.x
+        const contact=.413*cos(leg.rotation.x)+.46*cos(pitch)+Math.max(-.2*sin(pitch),.092*sin(pitch))
+        stanceHeight=Math.max(stanceHeight,contact*cos(leg.rotation.z))
       }
-      if (right) {
-        if (mage) {
-          weapon.rotation.set(-arm.rotation.x-fore.rotation.x-torso.rotation.x-.109-.477*strike,0,-.315)
+      const reach=.23-.246*step+.27*flinch
+      const elbow=.402+.12*step
+      if (mage) {
+        // Ouverture en V puis projection de la paume dans l'axe du tir.
+        if (s>0) {
+          arm.rotation.set(reach+.89*wind+.12*strike,-.152-.27*wind,spread+.14+.58*wind+.28*strike)
+          fore.rotation.set(elbow+.78+.13*wind,0,-.08)
+          orient(weapon,arm,fore,-torso.rotation.x-.109-.34*strike,0,-.08-.19*wind)
         } else {
-          weapon.rotation.set(-2.49+.196*wind-.423*strike-1.46*fall,.44+.27*wind,-.32+.53*strike+.07*breath)
+          arm.rotation.set(reach+.18+.84*wind+1.13*strike,.065,-spread-.249-.54*wind+.45*strike)
+          fore.rotation.set(elbow+1.03+.48*wind-1.02*strike,0,.08)
         }
+      } else if (s<0) {
+        if (lord) {
+          arm.rotation.set(reach+.26+.082*breath+(shock ? 1.67 : .46)*wind-.62*strike,.065,-spread-.53*wind)
+          fore.rotation.set(elbow+.36+.25*wind-.189*strike,0,.08)
+        } else {
+          arm.rotation.set(reach+.33+.24*wind-.62*strike,.065,-spread+.17+.08*wind)
+          fore.rotation.set(elbow+.58+.36*wind+.18*strike,0,.08)
+          orient(bones.shield,arm,fore,.142+.14*flinch,.24+.21*sweep,-.061+.196*wind-.21*fall)
+        }
+      } else if (shock) {
+        // Le seigneur brandit la hache au-dessus des cornes avant de la rabattre.
+        arm.rotation.set(reach+2.04*wind+1.03*strike,-.152+.19*strike,spread+.12*wind)
+        fore.rotation.set(elbow+.46*wind-.16*strike,0,-.08)
+        weapon.rotation.set(-2.49-.32*wind-.46*strike,.44-.32*wind,-.32+.39*wind+.32*strike+.07*breath)
+      } else {
+        // Épée haute derrière l'écu, ou hache déportée pour un large balayage.
+        arm.rotation.set(reach+(lord ? .62 : 1.81)*wind+(lord ? 1.37 : 1.01)*strike,
+          -.152+.39*strike,spread+(lord ? .89 : .11)*wind)
+        fore.rotation.set(elbow+(lord ? .15 : .52)*wind-.181*strike,0,-.08)
+        weapon.rotation.set(-2.49+(lord ? -.46 : .196)*wind-.423*strike-1.46*fall,
+          .44+(lord ? -.97 : .27)*wind,-.32+.53*strike+.07*breath)
       }
     }
-    hips.position.y = (mage ? .972+.032*breath : stanceHeight+.005+.003*breath)-.68*fall
-    surface.emissive.setRGB(.49*flinch,.096*flinch,.021*flinch)
+    if (lord) stanceHeight+=.005+.035*bend // Bottes plus longues sous les grèves du seigneur.
+    hips.position.y = (mage ? .972+.032*breath+.15*wind : stanceHeight+.005+.003*breath)-.68*fall
+    surface.emissive.setRGB(.49*flash,.096*flash,.021*flash)
     if (mage) {
       gem.rotation.y = time * 2.8
       gem.scale.y = 1+.021*sin(time*8)
