@@ -175,6 +175,22 @@ export const VESPER_RELICS = [
     dmg:1.87, aps:.80, tint:0xb6a170, theme:'lightning', implicit:imp('life', 15, 25, .7),
     aspect:'Dent du loup', bonus:imp('strength', 6, 10, .15), unit:'de force',
     flavour:'La couronne du dernier roi fut fondue dans sa tête.' },
+  { id:'nacre', chapter:1, name:'Fil de Nacre', label:'Sabre de givre', arch:'sword', hands:1,
+    dmg:1.63, aps:1.17, tint:0x9edffd, theme:'cold', implicit:imp('critChance', 4, 6, .035),
+    aspect:'Brume de l’aube', bonus:imp('cdr', 6, 9, .06), unit:'% de réduction des délais',
+    flavour:'À chaque frappe, la lame se couvre du givre du lac.' },
+  { id:'banquise', chapter:1, name:'Cœur du Lac', label:'Marteau de cristal', arch:'mace', hands:2,
+    dmg:2.10, aps:.89, tint:0x99a7ec, theme:'cold', implicit:imp('damagePct', 8, 13, .06),
+    aspect:'Glace éternelle', bonus:imp('life', 58, 82, 1.5), unit:'PV maximums',
+    flavour:'Un fragment du trône d’Ysilde palpite sous la nacre.' },
+  { id:'epine', chapter:2, name:'Épine royale', label:'Hache du jardin', arch:'axe', hands:1,
+    dmg:1.86, aps:1.13, tint:0x9cd263, theme:'decay', implicit:imp('critDamage', 16, 23, .12),
+    aspect:'Couronne vive', bonus:imp('critChance', 5, 8, .05), unit:'points de critique',
+    flavour:'Une rose pourpre fleurit chaque année au creux du manche.' },
+  { id:'solstice', chapter:2, name:'Dernier Solstice', label:'Espadon solaire', arch:'sword', hands:2,
+    dmg:2.25, aps:.98, tint:0xffab5c, theme:'fire', implicit:imp('life', 42, 63, 1.2),
+    aspect:'Soleil retrouvé', bonus:imp('damagePct', 11, 17, .13), unit:'% de dégâts',
+    flavour:'Une lueur d’été traverse le métal quand le jardin se tait.' },
 ];
 
 /** @type {Object<string, BaseDef[]>} */

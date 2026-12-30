@@ -6,6 +6,35 @@ import * as THREE from 'three';
 const ACTORS = new Set(['hero', 'bestiary', 'loot', 'combat:ground', 'combat:fx',
   'combat:numbers', 'decals:telegraphs', 'decals:contact', 'vfx', 'director.shrines']);
 
+const BOSS_TINTS = {
+  ysilde: { char:0x365d82, basalt:0xb9e0ef, metal:0x76bbd5, plate:0x4082ad, core:0x9dffff, cloth:0x253965 },
+  orven: { char:0x357350, basalt:0xc29770, metal:0xce9651, plate:0x9d6439, core:0xff3156, cloth:0x6a1637 },
+};
+
+// Matériau d’éclairage précalculé pour les armures sans éclairage PBR.
+// Une seule lecture de texture donne le liseré froid et le reflet chaud.
+function armure() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  const pixels = ctx.createImageData(128,128);
+  for (let i = 0; i < 128*128; i++) {
+    const x = ((i % 128) - 63.5)/64, y = (63.5-Math.floor(i/128))/64;
+    const z = Math.sqrt(Math.max(0,1-x*x-y*y));
+    const edge = Math.pow(1-z,2);
+    const sun = Math.max(0,-.54*x+.75*y+.38*z);
+    const gleam = Math.pow(Math.max(0,-.39*x+.65*y+.65*z),15);
+    const sky = Math.max(0,.83*x+.52*y+.2*z);
+    const diffuse = .26 + .53*sun + .18*sky + .35*gleam;
+    pixels.data.set([255*diffuse+100*edge,248*diffuse+60*sky+172*edge,
+      226*diffuse+117*sky+220*edge+19,255],i*4);
+  }
+  ctx.putImageData(pixels,0,0);
+  const texture = new THREE.CanvasTexture(cv);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 function stone(floor) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 256;
@@ -68,12 +97,12 @@ function masonry(floor) {
         vec3 n = vNormalW;
         vec2 t = abs(n.y) > 0.5 ? vPos.xz : vec2(abs(n.x) > 0.5 ? vPos.z : vPos.x, vPos.y);
         vec3 albedo = texture2D(tiles, t * 0.34).rgb;
-        vec3 light = mix(vec3(.25,.31,.51), vec3(.51,.23,.21),ember) * (.70 + .30 * n.y);
+        vec3 light = mix(vec3(.16,.22,.39), vec3(.46,.18,.16),ember) * (.70 + .30 * n.y + .12 * n.x);
         vec3 d = player - vPos;
-        light += vec3(.76,.87,1.) * (2.3 / (1. + dot(d,d)));
+        light += vec3(.70,.84,1.) * (3.5 / (1. + dot(d,d)));
         for (int i=0; i<4; ++i) {
           vec3 v = fires[i] - vPos;
-          light += vec3(1.,.49,.18) * (5.5 / (1. + dot(v,v))) * (.68 + .32 * dot(normalize(v),n));
+          light += vec3(1.,.49,.18) * (8.2 / (1. + dot(v,v))) * (.68 + .32 * dot(normalize(v),n));
         }
         vec3 mist = mix(vec3(.018,.021,.044), vec3(.075,.017,.012),ember);
         gl_FragColor = vec4(mix(light * albedo, mist, smoothstep(10.,37.,distance(vPos,cameraPosition))), 1.);
@@ -88,6 +117,7 @@ export class EcoRenderer {
     this.engine = engine;
     this.world = new THREE.Scene();
     this.actorMaterials = new WeakMap();
+    this.reflets = armure();
     this.geometry = new THREE.BoxGeometry();
     this.floor = masonry(true);
     this.wall = masonry(false);
@@ -104,6 +134,13 @@ export class EcoRenderer {
     this.world.clear();
     this.mask = dungeon.navMask;
     this.arena = dungeon.mode === 'arena';
+    // Les royaumes ont déjà un décor fusionné et éclairé par sommet.
+    if (dungeon.chapter) {
+      this.torches = [];
+      this.sky.set(dungeon.chapter === 1 ? 0x173551 : 0x16362f);
+      this.fog.color.copy(this.sky);
+      return;
+    }
     this.sky.set(this.arena ? 0x461e19 : 0x202239);
     this.fog.color.copy(this.sky);
     const floor = [], walls = [], trim = [], flames = [];
@@ -178,10 +215,10 @@ export class EcoRenderer {
   // la pose, les contacts des armes et les autres profils restent intacts.
   _silhouette(src) {
     const pos = src.attributes.position, bone = src.attributes.skinIndex;
-    if (!bone || !src.index || pos.count < 3600 || !src.boundingSphere) return src;
+    if (!bone || !src.index || pos.count < 1500 || !src.boundingSphere) return src;
     this.silhouettes ??= new WeakMap();
     if (this.silhouettes.has(src)) return this.silhouettes.get(src);
-    const scale = 53 / Math.max(0.1, src.boundingSphere.radius);
+    const scale = 46 / Math.max(0.1, src.boundingSphere.radius);
     const remap = new Uint32Array(pos.count);
     const cells = new Map();
     for (let i = 0; i < pos.count; i++) {
@@ -193,7 +230,7 @@ export class EcoRenderer {
       remap[i] = cells.get(key);
     }
     const geometry = new THREE.BufferGeometry();
-    for (const [name,attr] of Object.entries(src.attributes)) geometry.setAttribute(name,attr);
+
     const index = src.index.array, simple = [];
     const groups = src.groups.length ? src.groups : [{start:0,count:index.length,materialIndex:0}];
     for (const g of groups) {
@@ -204,9 +241,30 @@ export class EcoRenderer {
       }
       geometry.addGroup(start, simple.length - start, g.materialIndex);
     }
+    // Ranger les sommets réellement référencés côte à côte. Le tampon
+    // compact a sa propre durée de vie et laisse intact le maillage HD.
+    if (!simple.length || simple.length >= index.length || Object.values(src.attributes)
+        .some(a => a.isInterleavedBufferAttribute || a.isFloat16BufferAttribute)) {
+      this.silhouettes.set(src,src);
+      return src;
+    }
+    const compact = new Map();
+    for (let i = 0; i < simple.length; i++) {
+      const id = simple[i];
+      if (!compact.has(id)) compact.set(id, compact.size);
+      simple[i] = compact.get(id);
+    }
+    for (const [name,attr] of Object.entries(src.attributes)) {
+      const n = attr.itemSize;
+      const values = new attr.array.constructor(compact.size * n);
+      for (const [oldId,newId] of compact) {
+        for (let k = 0; k < n; k++) values[newId*n+k] = attr.array[oldId*n+k];
+      }
+      geometry.setAttribute(name,new THREE.BufferAttribute(values,n,attr.normalized));
+    }
     geometry.setIndex(simple);
     geometry.boundingSphere = src.boundingSphere.clone();
-    const result = simple.length ? geometry : src;
+    const result = geometry;
     this.silhouettes.set(src,result);
     const release = () => {
       src.removeEventListener('dispose',release);
@@ -222,10 +280,13 @@ export class EcoRenderer {
     let fast = this.actorMaterials.get(src);
     if (!fast) {
       const enemy = src.name.includes(':');
+      const [species, slot] = src.name.split(':');
       fast = new THREE.MeshMatcapMaterial({
-        vertexColors:!enemy && src.vertexColors, map:enemy ? null : src.map, side:src.side,
+        matcap:this.reflets,
+        vertexColors:!BOSS_TINTS[species] && src.vertexColors, map:enemy ? null : src.map, side:src.side,
         transparent:src.transparent, depthWrite:src.depthWrite, alphaTest:src.alphaTest,
       });
+      fast.userData.bossTint = BOSS_TINTS[species]?.[slot];
       const release = () => {
         fast.dispose();
         src.removeEventListener('dispose',release);
@@ -235,7 +296,11 @@ export class EcoRenderer {
       this.actorMaterials.set(src,fast);
     }
     fast.opacity = src.opacity;
-    fast.color.copy(src.color).multiplyScalar(2.0);
+    if (fast.userData.bossTint != null) {
+      fast.color.set(fast.userData.bossTint).multiplyScalar(1.35);
+      return fast;
+    }
+    fast.color.copy(src.color).multiplyScalar(src.name.includes(':') ? 1.27 : 2.25);
     if (src.name.endsWith(':core')) fast.color.set(0xff6c32);
     if (src.name.endsWith(':plate')) fast.color.set(0xb9915b);
     if (src.name.endsWith(':char')) fast.color.set(0x73504c);
@@ -244,14 +309,16 @@ export class EcoRenderer {
 
   render() {
     const e=this.engine, r=e.renderer, scene=e.scene, d=e.get('dungeon');
-    if (this.mask !== d.navMask || !this.world.children.length) this._layout(d,e.get('physics'));
-    const player = e.get('hero').position;
-    this.torches.sort((a,b)=>a.distanceToSquared(player)-b.distanceToSquared(player));
-    for (const mat of [this.floor,this.wall]) {
-      const u=mat.uniforms;
-      u.ember.value = this.arena ? 1 : 0;
-      u.player.value.copy(player).y += 1.6;
-      u.fires.value.forEach((v,i)=>this.torches[i] ? v.copy(this.torches[i]) : v.set(500,-500,500));
+    if (this.mask !== d.navMask || (!d.chapter && !this.world.children.length)) this._layout(d,e.get('physics'));
+    if (!d.chapter) {
+      const player = e.get('hero').position;
+      this.torches.sort((a,b)=>a.distanceToSquared(player)-b.distanceToSquared(player));
+      for (const mat of [this.floor,this.wall]) {
+        const u=mat.uniforms;
+        u.ember.value = this.arena ? 1 : 0;
+        u.player.value.copy(player).y += 1.6;
+        u.fires.value.forEach((v,i)=>this.torches[i] ? v.copy(this.torches[i]) : v.set(500,-500,500));
+      }
     }
     const bg=scene.background, fog=scene.fog, clear=r.autoClear, shadows=r.shadowMap.enabled;
     const hidden=[], replaced=[];
@@ -262,11 +329,11 @@ export class EcoRenderer {
       r.shadowMap.enabled=false;
       r.setClearColor(this.sky,1);
       r.clear();
-      r.render(this.world,e.camera);
+      if (!d.chapter) r.render(this.world,e.camera);
       scene.background=null;
       scene.fog=this.fog;
       for (const o of scene.children) {
-        if (!o.visible) continue;
+        if (!o.visible || (d.chapter && o === d.group)) continue;
         if (!ACTORS.has(o.name)) {
           hidden.push(o);
           o.visible=false;
@@ -277,7 +344,7 @@ export class EcoRenderer {
           const old=m.material;
           const mat=Array.isArray(old) ? old.map(x=>this._material(x)) : this._material(old);
           const original = m.geometry;
-          const shape = m.isSkinnedMesh ? this._silhouette(original) : original;
+          const shape = m.isSkinnedMesh && !e.photoHD ? this._silhouette(original) : original;
           if (old !== mat || shape !== original) {
             replaced.push([m,old,original]);
             m.material=mat;

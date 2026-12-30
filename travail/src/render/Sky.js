@@ -946,7 +946,7 @@ export class Sky {
     this.cloudShadowMatrix.set(inv, 0, ox, 0, inv, oy, 0, 0, 1);
 
     /* periodic rescan so late-spawned geometry inherits the fog */
-    if ((this._scanFrame = (this._scanFrame + 1) % 12) === 0) this.applyFogToScene();
+    if (!e.ecoActive && (this._scanFrame = (this._scanFrame + 1) % 12) === 0) this.applyFogToScene();
 
     this._emitSun();
   }

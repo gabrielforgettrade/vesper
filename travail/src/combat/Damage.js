@@ -67,15 +67,17 @@ const DEFENCE = Object.freeze({
   hellhound: { armour: 140, res: { fire: 0.70, cold: -0.30, shadow: 0.10 } },
   brute: { armour: 460, res: { physical: 0.22, cold: 0.10, poison: 0.30, lightning: -0.15 } },
   wraith: { armour: 60, res: { physical: 0.45, shadow: 0.60, cold: 0.30, lightning: -0.25 } },
+  ysilde: { armour: 780, res: { physical:0.21, fire:0.05, shadow:0.18, cold:0.60, poison:0.24, lightning:0.16 } },
+  orven: { armour: 980, res: { physical:0.28, fire:0.02, shadow:0.24, cold:0.12, poison:0.54, lightning:0.20 } },
   boss: { armour: 900, res: { physical: 0.30, fire: 0.40, shadow: 0.35, cold: 0.20, poison: 0.25, lightning: 0.15 } },
 });
 
 /** Thorns (flat reflect) — only the armoured things bite back. */
-const THORNS = Object.freeze({ brute: 7, boss: 14, skeleton: 0, ghoul: 0, cultist: 0, hellhound: 0, wraith: 0 });
+const THORNS = Object.freeze({ brute: 7, boss: 14, ysilde: 6, orven: 16, skeleton: 0, ghoul: 0, cultist: 0, hellhound: 0, wraith: 0 });
 
 /** Stagger resistance multiplier — how much of an impulse actually lands. */
 const POISE = Object.freeze({
-  skeleton: 1.15, ghoul: 0.9, cultist: 1.2, hellhound: 1.25, brute: 0.34, wraith: 1.0, boss: 0.06,
+  skeleton: 1.15, ghoul: 0.9, cultist: 1.2, hellhound: 1.25, brute: 0.34, wraith: 1.0, boss: 0.06, ysilde: 0.11, orven: 0.075,
 });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

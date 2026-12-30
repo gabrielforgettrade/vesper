@@ -1,9 +1,10 @@
 import { VESPER_RELICS } from '../game/Items.js';
 import { giftBonus, giftById } from './Dons.js';
 import { number } from './ObjetsFr.js';
+import { chapitre } from './Chapitres.js';
 import { locateRelic } from './Reliques.js';
 
-export function renderVictory({panel, engine, loot, node, button, inspect, close, status}) {
+export function renderVictory({panel, engine, loot, node, button, inspect, close, status, next, prepareTravel}) {
   const progress = loot.progression;
   const gift = giftById(engine.vesperBlessing);
   const {relics} = loot.checkpointCounters();
@@ -11,15 +12,25 @@ export function renderVictory({panel, engine, loot, node, button, inspect, close
   const atlas = engine.get('hud')?.atlas;
   const summary = node(panel,'section',null,'vv-victory');
   node(summary,'small','Victoire · Niveau ' + progress.level + ' · ' + number(progress.xp) + ' XP · ' + number(progress.gold) + ' or');
-  node(summary,'h3','Le Seigneur des cendres est tombé');
+  node(summary,'h3',chapitre(engine).fin);
   if (gift) node(summary,'p',gift.name + ' · ' + giftBonus(gift));
   if (engine.vesperTraining) {
     node(summary,'p','Duel libre gagné sans bénédiction. Les récompenses restent dans cette arène.');
     button(summary,'Retour au titre',()=>location.reload(),'vv-gold');
   }
 
+  if (next) {
+    const travel = node(summary,'div',null,'vv-journey');
+    travel.style.setProperty('--destination',next.couleur);
+    const label = node(travel,'div');
+    node(label,'small','Chapitre ' + next.ordre + ' · ' + next.boss);
+    node(label,'strong',next.zone);
+    button(travel,'Préparer le voyage  ›',prepareTravel).focus({preventScroll:true});
+  } else if (!engine.vesperTraining) {
+    node(summary,'p','Serment accompli · Les trois gardiens sont tombés. Les Veilleurs peuvent rentrer chez eux.','vv-positive');
+  }
   const list = node(summary,'div',null,'vv-rewards');
-  for (const id of relics) {
+  for (const id of [...relics].reverse()) {
     const relic = VESPER_RELICS.find(r => r.id === id);
     const {item, state, source, owned} = locateRelic(loot,id);
     const card = node(list,'article');
@@ -42,9 +53,9 @@ export function renderVictory({panel, engine, loot, node, button, inspect, close
   if (pending) {
     node(summary,'p',pending === 1
       ? 'Rappelle la dernière relique à tes pieds, puis appuie sur G.'
-      : 'Rappelle les deux reliques à tes pieds, puis appuie sur G pour chacune.');
+      : 'Rappelle les reliques à tes pieds, puis appuie sur G pour chacune.');
     if (progress.isFull) node(summary,'p','Sac plein. Libère une case dans l’arsenal si la relique ne peut pas être équipée directement.','vv-power');
-    button(summary,pending === 1 ? 'Rappeler la relique' : 'Rappeler les deux reliques',()=>{
+    button(summary,pending === 1 ? 'Rappeler la relique' : 'Rappeler les ' + pending + ' reliques',()=>{
       loot.recallRewards();
       close();
     },'vv-gold');

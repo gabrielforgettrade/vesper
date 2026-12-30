@@ -290,7 +290,7 @@ export class Director {
       boss.hp = Math.max(1, Math.round(boss.maxHp * frac));
       this._bossAlive = true;
       this.engine.bus.emit('director:boss', {
-        id: boss.id, name: this.world.bossName, phase: this.engine.vesperLive ? 1 : 2,
+        id: boss.id, name: this.engine.vesperLive ? boss.name : this.world.bossName, phase: this.engine.vesperLive ? 1 : 2,
         hp: boss.hp, maxHp: boss.maxHp, frac,
       });
     }
@@ -299,7 +299,8 @@ export class Director {
     this.pacing.force(0.95, { heat: 0.9, engaged: true });
     this.engine.bus.emit('audio:cue', { id: 'music.boss', state: 'peak', gain: 1 });
     this._scoreBeat('boss', 60);
-    this._toast(this.engine.vesperLive ? 'Le Seigneur des cendres' : `${this.world.bossName} — Phase II`, 'boss');
+    const title = boss?.def?.title ? boss.name + ' · ' + boss.def.title : 'Le Seigneur des cendres';
+    this._toast(this.engine.vesperLive ? title : `${this.world.bossName} — Phase II`, 'boss');
   }
 
   /**
@@ -341,11 +342,14 @@ export class Director {
         // Le premier duel de Vesper emploie le budget du Seigneur de Cloud 02.
         // Repartir de sa base, sans cumuler le niveau de pose et le palier de démo.
         const level = this.engine.get('loot')?.progression?.level ?? this.world.playerLevel;
-        s.level = Math.min(100, level + (en.isBoss ? 1 : 0));
-        const base = en.isBoss ? 260 : Math.min(en.def.hp, en.elite ? 75 : 55);
+        const bonus = en.def?.levelBonus ?? 1;
+        s.level = Math.min(100, level + (en.isBoss ? bonus : 0));
+        const base = en.isBoss
+          ? (en.type === 'boss' ? 260 : en.def.hp)
+          : Math.min(en.def.hp, en.elite ? 75 : 55);
         en.maxHp = Math.round(base * (1 + (s.level - 1) * 0.12));
         s.dmg = 1;
-        if (en.isBoss) en.name = 'Seigneur des cendres';
+        if (en.isBoss && en.type === 'boss') en.name = 'Seigneur des cendres';
       } else if (!en.contractTarget) {
         en.maxHp = Math.max(1, Math.round(en.maxHp * s.hp));
       }
@@ -714,7 +718,7 @@ export class Director {
       const phase = posed ? 2 : Math.max(2, Math.round(p.level ?? 2));
       if (enc) enc.phase = posed ? 2 : Math.max(enc.phase ?? 1, phase);
       this.engine.bus.emit('director:boss', {
-        name: this.world.bossName, phase, level: phase,
+        name: this.engine.vesperLive ? p.caster?.name ?? this.world.bossName : this.world.bossName, phase, level: phase,
       });
     }
   }

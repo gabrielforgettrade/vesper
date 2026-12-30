@@ -6,11 +6,13 @@ import { giftById } from './Dons.js';
 import { lireRefuge } from './Talents.js';
 import { packItem, unpackItem } from './Tirages.js';
 
-// R3 ne remplace jamais le serment R1/R2. La migration ne se fait
-// qu’au premier point de reprise valide, dans un second emplacement.
+import { CHAPITRES } from './Chapitres.js';
+
+// Nouvelle clé à chaque migration. Ne jamais remplacer une partie R1 à R5.
 const LEGACY = 'vesper-vigile:serment:v1';
-const KEY = 'vesper-vigile:serment:v2';
-const VERSION = 2;
+const PRIOR = 'vesper-vigile:serment:v2';
+const KEY = 'vesper-vigile:serment:v3';
+const VERSION = 3;
 const LIMIT = 512 * 1024;
 const relicIds = new Set(VESPER_RELICS.map(item => item.id));
 const doses = new Set(POTIONS.map(potion => potion.heal));
@@ -37,7 +39,7 @@ function encode(loot, route) {
   const p = loot.progression;
   const state = {
     version: VERSION, savedAt: Date.now(),
-    zone: route.zone, kills: route.kills, won: route.won, blessing: route.blessing,
+    zone: route.zone, chapter: route.chapter, kills: route.kills, won: route.won, blessing: route.blessing,
     hero: {
       level: p.level, xp: p.xp, paragon: p.paragon, paragonXp: p.paragonXp,
       attributePoints: p.attributePoints, skillPoints: p.skillPoints, paragonPoints: p.paragonPoints,
@@ -57,12 +59,14 @@ function encode(loot, route) {
 function decode(raw, expected = VERSION) {
   requireValue(typeof raw === 'string' && raw.length <= LIMIT);
   const data = record(JSON.parse(raw));
-  requireValue(data.version === expected);
+  if (expected === null) expected = data.version;
+  requireValue([1,2,VERSION].includes(expected) && data.version === expected);
+  const chapter = expected === VERSION ? integer(data.chapter, CHAPITRES.length - 1) : 0;
   const { savedAt, zone, kills, won, blessing } = data;
   integer(savedAt, 8_640_000_000_000_000, 1);
   integer(kills, 6);
   requireValue(typeof won === 'boolean');
-  if (zone === 'dungeon') requireValue(!won && blessing === null);
+  if (zone === 'dungeon') requireValue(chapter === 0 && !won && blessing === null);
   else requireValue(zone === 'boss' && kills === 6 && !!giftById(blessing));
 
   const counters = record(data.drops);
@@ -71,15 +75,20 @@ function decode(raw, expected = VERSION) {
   const champion = counters.champion;
   requireValue(typeof champion === 'boolean');
   const relics = counters.relics;
-  requireValue(Array.isArray(relics) && relics.length <= 2 && relics.every(id => relicIds.has(id)));
+  requireValue(Array.isArray(relics) && relics.length <= CHAPITRES.length + 1 && relics.every(id => relicIds.has(id)));
   requireValue(new Set(relics).size === relics.length);
-  requireValue(relics.length === Number(champion) + Number(won));
+  requireValue(relics.length === Number(champion) + chapter + Number(won));
+  // La garde et le premier seigneur partagent la table des cendres.
+  relics.forEach((id,i) => {
+    const item = VESPER_RELICS.find(r => r.id === id);
+    requireValue((item.chapter ?? 0) === Math.max(0, i - Number(champion)));
+  });
   requireValue(!champion || kills > 0);
 
   const saved = record(data.hero);
   const p = new Progression({ vesperLive:true, vesperBlessing:blessing });
   p.level = integer(saved.level, LEVEL_CAP, 1);
-  if (expected === VERSION) requireValue(saved.refuge !== undefined);
+  if (expected >= 2) requireValue(saved.refuge !== undefined);
   p.refuge = lireRefuge(expected === 1 ? undefined : saved.refuge,kills);
   p.xpNext = xpForLevel(p.level);
   p.paragon = integer(saved.paragon, PARAGON_CAP);
@@ -146,7 +155,7 @@ function decode(raw, expected = VERSION) {
     return { id:integer(id, nextOrdinal - 1), item:gear };
   });
   requireValue(new Set(pending.map(r => r.id)).size === pending.length);
-  return { savedAt, zone, kills, won, blessing, character:p,
+  return { savedAt, zone, chapter, kills, won, blessing, character:p,
     counters:{ nextOrdinal, deaths, champion, relics, pending } };
 }
 
@@ -159,22 +168,23 @@ export function campaignFile(loot, route) {
 }
 export async function readCampaign(file) {
   requireValue(file && file.size > 0 && file.size <= LIMIT * 4);
-  return decode(await file.text());
+  return decode(await file.text(), null);
 }
 
 // Un seul emplacement pour le serment. Une version illisible ou une écriture
 // plus récente d’un autre onglet suspend toute écriture dans cet onglet.
 export function openSave() {
-  let storage, original, legacy = null, saved = null, blocked = '';
+  let storage, original, previous = null, legacy = null, saved = null, blocked = '';
   try {
     storage = window.localStorage;
     original = storage.getItem(KEY);
-    if (original === null) legacy = storage.getItem(LEGACY);
+    if (original === null) previous = storage.getItem(PRIOR);
+    if (original === null && previous === null) legacy = storage.getItem(LEGACY);
   } catch {
     blocked = 'Stockage local indisponible. Cette partie restera en mémoire.';
   }
-  if (!blocked && (original !== null || legacy !== null)) {
-    try { saved = original === null ? decode(legacy,1) : decode(original); }
+  if (!blocked && (original !== null || previous !== null || legacy !== null)) {
+    try { saved = original !== null ? decode(original) : previous !== null ? decode(previous,2) : decode(legacy,1); }
     catch { blocked = 'Sauvegarde incompatible ou endommagée. Elle est conservée sans modification.'; }
   }
   let savedAt = saved?.savedAt ?? null;
@@ -197,7 +207,8 @@ export function openSave() {
       }
       try {
         if (storage.getItem(KEY) !== original ||
-            (original === null && storage.getItem(LEGACY) !== legacy)) {
+            (original === null && (storage.getItem(PRIOR) !== previous ||
+              (previous === null && storage.getItem(LEGACY) !== legacy)))) {
           blocked = 'Sauvegarde modifiée dans un autre onglet. Recharge avant de continuer.';
           return false;
         }

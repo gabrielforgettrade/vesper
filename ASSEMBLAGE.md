@@ -1,6 +1,6 @@
-# Distribution de Vesper R5
+# Distribution de Vesper R6
 
-La version autonome contient les 189 modules nécessaires au navigateur, dont 27 modules de Three.js 0.185.1. Le menu utilise une capture Ultra de la crypte, enregistrée dans serment.png. Le code du jeu conserve sa structure native dans travail. L’archive jouable intègre les textes de licence, les catalogues de référence et les styles.
+La version autonome contient les 191 modules nécessaires au navigateur, dont 27 modules de Three.js 0.185.1. Le menu utilise une capture Ultra de la crypte, enregistrée dans serment.png. Le code du jeu conserve sa structure native dans travail. L’archive jouable intègre les textes de licence, les catalogues de référence et les styles.
 
 Cette recette de maintenance, rédigée en Python avec la bibliothèque standard, décrit la préparation du HTML. Les chemins sont relatifs à travail, dans une copie comprenant déjà la version indiquée de Three.js. Le nom du fichier de reproduction est distinct du livrable.
 
@@ -63,8 +63,8 @@ insert="""    <script type="application/json" id="licences">"""+inline(legal)+""
 html=html.replace('./serment.png','data:image/png;base64,'+base64.b64encode(Path('serment.png').read_bytes()).decode())
 assert html.count('    <script type="module">')==1
 html=html.replace('    <script type="module">',insert+'    <script type="module">').replace("import('/src/main.js')","import('vesper/src/main.js')")
-out=Path('../Vesper-R5-reproduction.html')
+out=Path('../R6-reproduction.html')
 assert not out.is_symlink()
-with out.open('xb') as target: target.write(html.encode('utf-8'))
+with out.open('x',encoding='utf-8') as stream:stream.write(html)
 print(len(files),out.stat().st_size,hashlib.sha256(out.read_bytes()).hexdigest())
 ```

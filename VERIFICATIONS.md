@@ -1,26 +1,36 @@
-# Vesper R5 · Contrôle de la campagne
+# Vesper R6 · Essais du 30 décembre 2026
 
-## Parcours manuel du 30 décembre 2026
+## Parcours effectué
 
-Les essais ont utilisé les commandes du jeu dans Chromium, avec un profil neuf. Aucune modification du personnage, des ennemis, du butin ou de la sauvegarde par la console. Les mesures proviennent de l’interface et de lectures de l’état de la partie.
+Essais manuels avec les commandes du jeu dans Chromium, en WebGL 2 sur SwiftShader. Les observations viennent de l’interface et de lectures du moteur et du stockage local. Le personnage, les ennemis, les récompenses et leurs compteurs ont évolué par les actions de jeu.
 
-| Étape | Observation |
-| --- | --- |
-| [Départ](preuves/R5-Titre.png) | Nouvelle campagne, niveau 12, affichage en troisième personne. Le profil automatique a choisi Économie sur SwiftShader. |
-| [Cloche](preuves/R5-Cloche.png) | Visée assistée activée avec T. La lance a éliminé deux ennemis. Le compteur est resté à 2 sur 6 après l’appel de quatre renforts, apparus à 5,5 mètres du héros. |
-| [Renforts](preuves/R5-Garde.png) | Deux squelettes et deux molosses ont rejoint le combat. Le bouton d’appel a disparu. Fissure et Tourbillon ont permis de finir la rencontre. |
-| [Sceau](preuves/R5-Sceau.png) | Six victoires, 1 164 XP et 9 pièces d’or. Trois dons proposés. |
-| [Don](preuves/R5-Dons.png) | Lame sacrée, bonus de dégâts de 12 %. L’aperçu passe de 44–98 à 49–109. Le choix et les ressources ont suivi le personnage dans l’arène. |
-| [Arène](preuves/R5-Boss.png) | Boss à 634 PV. La visée suit le boss et les attaques restent déclenchées par le joueur. |
-| [Victoire](preuves/R5-Victoire.png) | Bilan à 10 149 XP et 39 pièces d’or. La hache Brise-Serment attend au sol. Fermeture complète de Chromium avant ramassage. |
-| [Première reprise](preuves/R5-Reprise.png) | Le boss reste vaincu. Même don, même or, même expérience et une seule relique en attente. Ses identifiants de dépôt et d’objet sont identiques à ceux de la victoire. |
-| [Ramassage](preuves/R5-Relique.png) | G récupère la hache. Le compteur de reliques attendues passe de un à zéro. |
-| [Équipement](preuves/R5-Arsenal.png) | Brise-Serment remplace l’épée. L’arsenal estime les dégâts par seconde à 158 contre 83 avant équipement. Nouvelle fermeture complète du navigateur. |
-| [Seconde reprise](preuves/R5-Reprise-Equipe.png) | Brise-Serment reste équipée, l’épée est dans le sac. Le héros dispose de 499 PV. Aucun doublon, aucun ennemi vivant et aucune récompense en attente. |
-| [Bilan final](preuves/R5-Bilan-Final.png) | Victoire, 10 149 XP, 39 pièces d’or et Lame sacrée conservés. Le bilan indique que la relique est équipée. |
+| Étape | Résultat observé |
+|---|---|
+| Nouvelle campagne | Arrivée dans la crypte au niveau 12. F2 fige l’action et fait passer le tampon de 432 à 1 665 pixels de large, puis le rétablit à 432. |
+| Copie de la victoire R5 | Six sentinelles, niveau 12, 10 149 XP, 39 or, Lame sacrée et Brise-Serment équipé. B ouvre le [départ pour le lac](preuves/R6-Passage.png). |
+| Lac de Nacre | Ysilde commence à 896 PV. [Victoire](preuves/R6-Bilan-Lac.png) avec Cœur du Lac au sol, identifiant vesper:32. |
+| Voyage sans ramasser | Même identifiant dans le Jardin des Ronces. Orven commence à 1 206 PV. |
+| Jardin des Ronces | [Victoire](preuves/R6-Bilan-Jardin.png) au niveau 13, 6 902 XP et 39 or. Dernier Solstice, identifiant vesper:48, rejoint Cœur du Lac dans les objets à récupérer. |
+| Premier redémarrage | Les deux identifiants et leurs numéros de dépôt 28 et 45 sont présents, sans ennemi actif. Deux pressions sur G récupèrent les deux objets. Le compteur revient à zéro. |
+| [Arsenal](preuves/R6-Arsenal.png) | Le passage à Dernier Solstice, arme à deux mains, range Brise-Serment et le bouclier. L’estimation passe de 160 à 354 dégâts/s et l’armure de 490 à 366. |
+| Deuxième redémarrage | [Bilan](preuves/R6-Bilan-Final.png) au Jardin, victoire et niveau conservés, arme vesper:48 équipée, Cœur du Lac dans le sac, aucune relique à récupérer. La clé antérieure contient toujours la partie R5 au niveau 12. L’onglet Reliques affiche dix fiches et les bonnes provenances. |
 
-## Distribution et limites
+Le HTML du ZIP a été servi à l’identique sur la boucle locale par Vite. Son empreinte SHA-256 est `7f73a0f43339213a10c3036e40329cded207fa5669f53b93aa0232cb5835a643`. La carte d’importation intégrée a fonctionné dans Chromium malgré un avertissement de résolution de Vite lors de sa propre analyse. Aucun incident de jeu n’a été relevé dans la console pendant le parcours final.
 
-Le HTML servi à l’identique sur la boucle locale par Vite 8.3.5 porte l’empreinte SHA-256 `ccbf5478ff1be04acd7d7502955e7a830550745cf4bf75e5f114cd28c76ba943`. Le fichier inclut les 189 modules et les licences. La vérification des empreintes et des entrées du ZIP ne requiert aucune exécution du jeu. Vite a signalé lors de l’analyse préalable un import virtuel résolu par la table d’imports du navigateur. Aucune exception JavaScript relevée lors des contrôles de la campagne.
+## Rendu et fluidité
 
-Le navigateur géré limite l’ouverture directe des fichiers locaux. Le double-clic, la compatibilité sur d’autres navigateurs et la fluidité sur carte graphique restent à vérifier. Le rendu logiciel reste lent, avec un relevé à environ 3 images par seconde en combat. L’audio était coupé. Le mode Ultra, le duel libre, l’export JSON et les autres bénédictions n’ont pas été rejoués pendant cette passe. Les anciens points de reprise restent au format de R4.
+Deux profils neufs, mêmes dimensions de fenêtre, même séquence d’entrée en campagne, aucun déplacement après le chargement. Sélection automatique du mode Économie. La comparaison porte sur les intervalles entre images 11 à 50 du compteur interne, avant tout bouclage, dans la crypte à 1 110 × 682 pixels.
+
+| Version | Moyenne | Médiane | Cadence déduite de la moyenne |
+|---|---:|---:|---:|
+| R5 | 87,08 ms | 83,3 ms | 11,5 i/s |
+| R6 livrée | 83,75 ms | 83,3 ms | 11,9 i/s |
+
+La différence est faible et les essais intermédiaires ont montré une forte variabilité. Ces deux échantillons ne suffisent pas à établir un gain reproductible. Le rendu logiciel reste lent. Le profil Économie écarte les calculs liés aux accessoires invisibles et réduit les maillages pendant le combat. Les captures F2 en pause ont une définition supérieure au rendu en mouvement. Les [images du lac](preuves/R6-Ysilde.png) et du [jardin](preuves/R6-Orven.png) sont des captures de jeu.
+
+## À vérifier sur ordinateur
+
+- Mesurer la stabilité en combat prolongé sur GPU matériel, notamment en Élevé et Ultra. Vérifier les couleurs et les ombres de chaque arène.
+- Vérifier le lancement direct depuis le disque sur un navigateur qui autorise les fichiers locaux. Le navigateur de contrôle limite cet accès.
+- Rejouer depuis le début de la crypte jusqu’au troisième boss sur cette version. Le parcours des deux nouveaux gardiens a utilisé une victoire R5 existante.
+- Essayer les autres tirages, la voie du champion, la défaite, le sac plein et l’ouverture puis l’adoption d’une copie JSON. La migration automatique depuis R5 a été vérifiée dans le même espace de stockage.

@@ -1062,7 +1062,111 @@ function buildWraith(seed) {
  * BOSS — 6.5 m, multi-phase, molten weak points
  * ================================================================== */
 
-function buildBoss(seed) {
+// Les souverains partagent les articulations et les clips du premier duel.
+// Chaque pièce est soudée au maillage animé. Aucun objet à suivre par image.
+function dressRegent(A, ice) {
+  const shard = (slot, bone, off, length, width, tilt = 0, pitch = 0) => {
+    hard(A, slot, new THREE.OctahedronGeometry(1), bone, {
+      off, scale: [width, length * 0.5, width], rot: [pitch, 0, tilt], mask: slot === 'core' ? 1 : 0,
+    });
+  };
+  const thorn = (bone, off, length, width, tilt, pitch = 0) => {
+    hard(A, 'basalt', new THREE.ConeGeometry(width, length, 6), bone, { off, rot: [pitch, 0, tilt] });
+  };
+  const halo = (bone, off, r, tube) => {
+    hard(A, 'core', new THREE.TorusGeometry(r, tube, 5, 32), bone, { off, mask: 1 });
+  };
+  const girth = ice ? 0.70 : 1.13;
+  spine(A, 'char', [
+    { j: 'hips', r: 0.56 * girth, sx: 1.12, sz: 0.84 },
+    { j: 'spine', r: 0.56 * girth, sz: 0.88 },
+    { j: 'chest', r: 0.70 * girth, sx: 1.32, sz: 0.91 },
+    { j: 'neck', r: 0.32, sx: 1.2 },
+  ], { seg: 14, noise: ice ? 0 : 0.16 });
+  ball(A, 'plate', 'chest', 0.66 * girth, { scale: [1.45, 0.86, 0.98], off: [0, -0.09, 0.07] });
+  for (let i = 0; i < 3; i++) {
+    const w = girth * (0.43 + i * 0.065);
+    hard(A, 'metal', new THREE.CylinderGeometry(w + 0.11, w, 0.23, 12), 'spine',
+      { off: [0, i * 0.19 - 0.4, 0], scale: [1.13, 1, 0.95] });
+  }
+  shard('metal', 'chest', [0, -0.14, 0.74 * girth], 1.3, 0.32);
+  shard('core', 'chest', [0, -0.12, 0.74 * girth + 0.14], 0.92, 0.26);
+  seg(A, 'char', 'neck', 'head', 0.27, 0.26);
+  ball(A, 'char', 'head', 0.29, { off: [0, 0, -0.17] });
+  hard(A, 'basalt', skullGeo(0.76, {}), 'head', { off: [0, -0.03, 0.03], scale: [0.96, 0.92, 1.02] });
+  hard(A, 'basalt', jawGeo(0.64), 'jaw', { rot: [0.22, 0, 0] });
+  eyeLights(A, 'core', 'head', { r: 0.068, dx: 0.145, dy: 0.174, dz: 0.306 });
+
+  for (const sg of [-1, 1]) {
+    const side = sg > 0 ? '.L' : '.R';
+    const shoulder = 'shoulder' + side;
+    seg(A, 'char', 'clav' + side, shoulder, 0.21 * girth, 0.29 * girth);
+    seg(A, 'char', shoulder, 'elbow' + side, 0.33 * girth, 0.20 * girth);
+    seg(A, 'plate', 'elbow' + side, 'wrist' + side, 0.31 * girth, 0.20 * girth);
+    ball(A, 'metal', 'wrist' + side, 0.23 * girth);
+    ball(A, 'char', 'hand' + side, 0.27 * girth, { scale: [0.82, 1.18, 1] });
+    seg(A, 'cloth', 'hip' + side, 'knee' + side, 0.34 * girth, 0.25 * girth);
+    seg(A, 'plate', 'knee' + side, 'ankle' + side, 0.33 * girth, 0.23 * girth);
+    seg(A, 'metal', 'ankle' + side, 'toe' + side, 0.25 * girth, 0.19 * girth);
+    ball(A, 'metal', 'knee' + side, 0.32 * girth, { off: [0, 0.01, 0.08] });
+    ball(A, 'plate', shoulder, 0.5 * girth, { scale: [1.16, 0.9, 1.1] });
+    if (ice) {
+      // Deux éventails de cristal derrière les bras, liés au thorax.
+      for (let i = 0; i < 5; i++) {
+        const a = 0.37 + 0.34 * i;
+        const r = 1.14 + 0.09 * Math.sin(i * 1.7);
+        const off = [sg * (0.55 + r * Math.sin(a)), r * Math.cos(a), -0.52 - i * 0.08];
+        shard(i % 2 ? 'metal' : 'plate', 'chest', off, 2.45, 0.25, -sg * a);
+        shard('core', 'chest', [off[0], off[1], off[2] + 0.19], 1.44, 0.09, -sg * a);
+      }
+      shard('basalt', shoulder, [sg * 0.21, 0.25, 0], 1.1, 0.18, -sg * 0.78);
+    } else {
+      // Bois fourchus et épaulières d'écorce garnies d'épines.
+      thorn('head', [sg * 0.67, 0.62, -0.1], 1.52, 0.21, -sg * 0.94);
+      thorn('head', [sg * 0.92, 1.17, -0.1], 0.96, 0.13, -sg * 0.21);
+      thorn('head', [sg * 0.49, 0.87, -0.1], 0.94, 0.1, sg * 0.24);
+      for (let i = 0; i < 5; i++) {
+        const a = 0.16 + 0.39 * i;
+        const dx = sg * Math.sin(a), dy = Math.cos(a);
+        thorn(shoulder, [dx * 0.81, dy * 0.81, -0.09], 1.14 - 0.18 * (i % 2), 0.2, -sg * a);
+        shard('plate', shoulder, [dx * 0.55, dy * 0.55, 0.23], 1.12, 0.25, -sg * a);
+        ball(A, 'core', shoulder, 0.083, { off: [dx * 0.48, dy * 0.48, 0.47], mask: 1 });
+      }
+      thorn('elbow' + side, [sg * 0.39, -0.24, 0], 0.93, 0.17, -sg * 1.06);
+    }
+  }
+
+  if (ice) {
+    halo('head', [0, 0.3, -0.42], 0.81, 0.037);
+    for (let i = -2; i <= 2; i++) {
+      shard(i === 0 ? 'core' : 'metal', 'head', [i * 0.16, 0.54, 0.22], 0.96 - Math.abs(i) * 0.13, 0.12, -i * 0.24);
+    }
+    hard(A, 'cloth', new THREE.CylinderGeometry(0.43, 1.14, 2.56, 14), 'hips', { off: [0, -1.16, 0] });
+    for (let i = 0; i < 14; i++) {
+      const a = Math.PI * i / 7;
+      shard(i % 2 ? 'plate' : 'metal', 'hips', [0.85 * Math.sin(a), -1.37, 0.85 * Math.cos(a)],
+        i % 2 ? 2.82 : 2.4, 0.25, 0.31 * Math.sin(a), -0.31 * Math.cos(a));
+    }
+    hard(A, 'metal', new THREE.CylinderGeometry(0.054, 0.076, 3.2, 8), 'hand.R', { off: [0, 0.12, 0.2] });
+    halo('hand.R', [0, 1.73, 0.2], 0.38, 0.045);
+    shard('core', 'hand.R', [0, 1.73, 0.2], 1.28, 0.18);
+    shard('core', 'hand.L', [0, -0.29, 0.08], 0.45, 0.2);
+  } else {
+    ball(A, 'cloth', 'hips', 0.79, { scale: [1.12, 0.81, 0.96] });
+    for (let i = -2; i <= 2; i++) {
+      shard('plate', 'hips', [0.33 * i, -0.44, 0.68 - 0.065 * i * i], 1.45, 0.29, 0.13 * i);
+    }
+    hard(A, 'char', new THREE.CylinderGeometry(0.11, 0.08, 1.72, 8), 'hand.R', { off: [0, 0, 0.44], rot: [1.57, 0, 0] });
+    ball(A, 'metal', 'hand.R', 0.57, { off: [0, 0, 1.33] });
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI * i / 4;
+      thorn('hand.R', [0.66 * Math.sin(a), 0.66 * Math.cos(a), 1.33], 0.76, 0.15, -a);
+    }
+    shard('core', 'hand.R', [0, 0, 1.89], 0.74, 0.22, 0, Math.PI / 2);
+  }
+}
+
+function buildBoss(seed, regent = null) {
   const rig = bipedRig({
     hips: [0, 3.20, 0], spine: [0, 0.52, 0.070], chest: [0, 0.62, 0.085],
     neck: [0, 0.30, -0.110], head: [0, 0.18, 0.130], jaw: [0, -0.165, 0.205],
@@ -1100,6 +1204,10 @@ function buildBoss(seed) {
     { name: 'cloth', recipe: 'cloth' },
   ];
   const A = new Assembly(rig, seed, slots);
+  if (regent) {
+    dressRegent(A, regent === 'ysilde');
+    return { rig, geometry: A.build({ boundsPad: 1.7 }), slots };
+  }
   const gr = grimeFn({ lo: 0.1, hi: 5.6, dark: 0.64, mottle: 0.22, seed: 641, freq: 1.7, cav: 0.28, tintLow: [0.66, 0.58, 0.56] });
   const grS = grimeFn({ lo: 0.2, hi: 6.0, dark: 0.72, mottle: 0.20, seed: 683, freq: 2.2 });
   // Plate sits in the light and is the one material meant to READ, so its grime
@@ -1855,8 +1963,44 @@ export const SPECIES = {
   },
 };
 
+// Désactiver la rotation automatique des clips de démonstration. Chaque
+// attaque des deux duels désigne déjà son geste dans BOSS_VARIANT.
+SPECIES.ysilde = {
+  ...SPECIES.boss, id: 'ysilde', label: 'Ysilde', title: 'Reine du givre',
+  build: seed => buildBoss(seed, 'ysilde'), hp: 350, levelBonus: 2, variants: [],
+  hint: { ...SPECIES.boss.hint, speed: 2.7 }, radius: 1.9,
+  accent: 0x98ecff, aura: 0x75bcff, rim: 0xb0eeff, dissolveEdge: 0x226dfe,
+  light: { ...SPECIES.boss.light, color: 0x5bcaff, intensity: 6 },
+  slotMat: {
+    char: { tint: 0x527bc1 }, basalt: { tint: 0xbeeaff },
+    metal: { tint: 0x74bcff, metal: 0.54 }, plate: { tint: 0x638dea, metal: 0.32 },
+    core: { tint: 0x4186bd, emiss: 0x69eaff, emissI: 1.65 }, cloth: { tint: 0x263c87 },
+  },
+};
+
+SPECIES.orven = {
+  ...SPECIES.boss, id: 'orven', label: 'Orven', title: 'Roi des épines',
+  build: seed => buildBoss(seed, 'orven'), hp: 450, levelBonus: 3, variants: [],
+  hint: { ...SPECIES.boss.hint, speed: 3.55 },
+  accent: 0xff4a52, aura: 0xa4bf56, rim: 0x7bc55a, dissolveEdge: 0xcc173f,
+  light: { ...SPECIES.boss.light, color: 0xff3952, intensity: 7 },
+  slotMat: {
+    char: { tint: 0x7a603c }, basalt: { tint: 0xb8a877 },
+    metal: { tint: 0xc99241, metal: 0.41 }, plate: { tint: 0x478741, metal: 0.16 },
+    core: { tint: 0x721735, emiss: 0xff1748, emissI: 1.85 }, cloth: { tint: 0x235335 },
+  },
+};
+
 /** Ability id (Archetypes.js) -> boss clip variant. */
 export const BOSS_VARIANT = {
+  'ysilde.gel': 'quake',
+  'ysilde.halo': 'quake',
+  'ysilde.rayon': 'slam',
+  'ysilde.vent': 'cleave',
+  'orven.charge': 'charge',
+  'orven.faux': 'cleave',
+  'orven.racines': 'slam',
+  'orven.epines': 'quake',
   'boss.cleave': 'cleave',
   'boss.slam': 'slam',
   'boss.quake': 'quake',

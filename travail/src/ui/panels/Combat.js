@@ -222,7 +222,7 @@ export class CombatLayer {
 
     this.boss.hpTxt = txt('div', 'bbHp num', '', bar);
     this.boss.sub = txt('div', 'bbSub eng', 'PHASE II · LEVEL 20', bb);
-    this._setBossName(this.engine.vesperLive ? 'SEIGNEUR DES CENDRES' : 'APOLLYON');
+    if (!this.engine.vesperLive) this._setBossName('APOLLYON');
 
     this._injectCSS();
   }
@@ -532,12 +532,19 @@ export class CombatLayer {
       /* the name is a rasterised gold-leaf line, so it is only re-struck when
          the encounter actually changes — not every frame */
       const live = this.engine.vesperLive;
-      const nm = live ? 'SEIGNEUR DES CENDRES' : String(bossEn.name ?? 'Warden').toUpperCase();
+      const nm = String(bossEn.name ?? (live ? 'Seigneur des cendres' : 'Warden')).toUpperCase();
       if (nm !== bb.nameKey) { bb.nameKey = nm; this._setBossName(nm); }
       if (live) {
         const controller = this.engine.get('ai')?.byEntity?.get(bossEn)?.boss;
         const phase = controller?.phaseLabel ?? ARCHETYPES.boss.phases[0].name;
-        bb.sub.textContent = 'PHASE ' + phase + '  ·  NIVEAU ' + bossEn.level + (controller?.enraged ? '  ·  RAGE' : '');
+        // Le conseil disparaît au moment précis où le télégraphe est retiré.
+        const agent = controller?.agent;
+        const cue = agent?.telegraph && agent.attack?.cue;
+        const line = 'PHASE ' + phase + '  ·  ' + (cue || 'NIVEAU ' + bossEn.level) + (controller?.enraged ? '  ·  RAGE' : '');
+        if (bb.sub.textContent !== line) {
+          bb.sub.textContent = line;
+          bb.sub.classList.toggle('vvCue', !!cue);
+        }
       } else {
         const phase = f > 0.75 ? 'I' : f > 0.5 ? 'II' : f > 0.25 ? 'III' : 'IV';
         bb.sub.textContent = `PHASE ${phase}  ·  LEVEL ${bossEn.level ?? 20}`;
@@ -825,6 +832,9 @@ export class CombatLayer {
   text-shadow:0 -1px 0 rgba(0,0,0,.96),0 1px 2px rgba(0,0,0,.96),0 0 .8vh rgba(0,0,0,.94); }
 #nona-hud .bbSub{ margin-top:.58vh; font-size:.94vh; letter-spacing:.34em; color:#a89272;
   text-shadow:0 1px 0 #000,0 0 .8vh rgba(0,0,0,.9); }
+#nona-hud .bbSub.vvCue{ padding:.18vh 1.7vh; white-space:nowrap;
+  font-size:1.48vh; font-weight:700; letter-spacing:.09em; color:#fff1ca;
+  background:linear-gradient(90deg,transparent,rgba(12,8,10,.88) 13% 87%,transparent); }
 `;
     document.head.appendChild(s);
   }

@@ -1740,7 +1740,8 @@ export class CombatSystem {
     }
     const danger = t.danger ?? 'light';
     const color = t.color ?? (danger === 'heavy' ? 0xff4422 : danger === 'aoe' ? 0x8fd23c : 0xff8a3c);
-    const shape = t.shape === 'circle' || t.shape === 'ring' ? SHAPE.CIRCLE
+    const shape = t.shape === 'ring' && t.inner > 0 ? SHAPE.RING
+      : t.shape === 'circle' || t.shape === 'ring' ? SHAPE.CIRCLE
       : t.shape === 'line' ? SHAPE.LINE : SHAPE.CONE;
     if (kind === 'begin' || !this._tg.has(uid)) {
       this._tg.set(uid, t);

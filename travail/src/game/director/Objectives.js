@@ -1,3 +1,4 @@
+import { chapitre } from '../../vesper/Chapitres.js';
 /**
  * THE NINTH VIGIL — objectives.
  *
@@ -78,9 +79,9 @@ export class Objectives {
 
     if (name === 'boss' && this.engine.vesperLive) {
       const won = this.engine.vesperVictory;
-      this.title = 'Le serment des cendres';
-      this.subtitle = 'Le dernier veilleur';
-      this._add({ id:'boss.kill', kind:'boss', text:'Vaincre le Seigneur des cendres',
+      this.title = chapitre(this.engine).zone;
+      this.subtitle = chapitre(this.engine).titre;
+      this._add({ id:'boss.kill', kind:'boss', text:'Vaincre ' + chapitre(this.engine).cible,
         have:won ? 1 : 0, state:won ? 'done' : 'active' });
       return this.touch();
     }

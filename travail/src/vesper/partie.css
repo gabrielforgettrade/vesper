@@ -194,3 +194,12 @@
 #nona-hud.eco, #nona-hud.eco * {filter:none!important;backdrop-filter:none!important}
 .vv-panel .vv-fichier {font-size:.92em;margin-top:.6em;display:flex;gap:8px;flex-wrap:wrap}
 .vv-fichier small {flex-basis:100%}
+
+.vv-journey {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
+  margin:16px 0;padding:16px 20px;border-left:3px solid var(--destination);
+  background:linear-gradient(105deg,color-mix(in srgb,var(--destination) 14%,#101316),#101316);
+}
+.vv-journey strong {display:block;font:24px Georgia,serif;letter-spacing:1px;color:var(--destination)}
+.vv-journey button {margin:0;color:var(--destination);border-color:var(--destination);min-height:42px}
+.vv-journey button:is(:hover,:focus) {background:var(--destination);color:#121313}

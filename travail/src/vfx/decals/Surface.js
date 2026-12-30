@@ -92,6 +92,12 @@ export class Surface {
   /** Rebuild the raycast receiver set. Called on scenario change. */
   refresh() {
     this._probes.clear();
+    // Le sol simplifié suit déjà la hauteur du donjon. Ne pas reprojeter
+    // les marques de combat sur les accessoires masqués du décor complet.
+    if (this.engine.ecoActive || this.engine.vesperChapter > 0) {
+      this._receivers = [];
+      return;
+    }
     const list = [];
     const seen = new Set();
     const shown = (o) => {

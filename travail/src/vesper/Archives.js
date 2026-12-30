@@ -61,7 +61,7 @@ const groups = [
   },
 ];
 
-// Les six armes du jeu partagent une forme de base avec les références
+// Les six premières armes du jeu partagent une forme de base avec les références
 // du SRD. Leurs affixes et leur état ne font pas partie du catalogue.
 const relicGroup = {
   name:'Reliques', entries:VESPER_RELICS, filter:'Une ou deux mains',
@@ -180,7 +180,7 @@ export function createArchives(loot) {
       </div>
       <article class="va-credits" tabindex="0" hidden>
         <h3>Crédits et licence</h3>
-        <p>Les six reliques, leurs noms, leurs pouvoirs et le parcours du serment ont été conçus pour Vesper. Les correspondances avec les armes du SRD servent à retrouver les fiches de référence.</p>
+        <p>Les dix reliques, leurs noms, leurs pouvoirs et le parcours du serment ont été conçus pour Vesper. Les correspondances avec les armes du SRD servent à retrouver les fiches de référence.</p>
         <p>Les deux catalogues de Vesper proviennent du <i>System Reference Document 5.1</i> de Wizards of the Coast. Les noms anglais, les pages et les valeurs se rapportent au jeu de rôle sur table. Le contenu jouable et l’équilibrage de cette aventure peuvent différer.</p>
         <p class="va-changes"></p>
         <p>Pour les objets magiques, chaque rubrique conserve son titre, sa page et sa catégorie. Les identifiants, les intitulés français et les filtres ont été ajoutés pour la consultation.</p>
@@ -254,7 +254,7 @@ export function createArchives(loot) {
     if (live || selected === relicGroup) query.value = term;
     selected = group;
     edition.textContent = live ? 'Vesper · Le serment des cendres' : 'SRD 5.1 · ' + entries.length + ' fiches de référence';
-    find('.va-context').textContent = live ? 'Une relique du premier champion vaincu, une du boss' : 'Valeurs du jeu de rôle sur table';
+    find('.va-context').textContent = live ? 'Une relique du premier champion et de chaque gardien' : 'Valeurs du jeu de rôle sur table';
     results.setAttribute('aria-label',live ? 'Reliques du serment' : 'Fiches du SRD');
     results.classList.toggle('va-relics',live);
     query.placeholder = live ? 'Nom, pouvoir, état…' : 'Nom, caractéristique ou page…';

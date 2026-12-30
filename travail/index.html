@@ -45,10 +45,10 @@
     </style>
     <section id="titre" aria-label="Menu principal">
       <main>
-        <small>✦ &nbsp; Chroniques d’Aldren &nbsp; · &nbsp; R5</small>
+        <small>✦ &nbsp; Chroniques d’Aldren &nbsp; · &nbsp; R6</small>
         <h1>VESPER</h1>
         <div class="sous">Le Serment des Cendres</div>
-        <p>Vaincs six sentinelles pour ouvrir le sceau. Choisis ton don et défie le Seigneur des cendres.</p>
+        <p>De la crypte au Jardin des Ronces, défie trois gardiens et découvre dix reliques.</p>
         <button id="campagne">Jouer la campagne</button>
         <button id="duel" title="Entraînement sans sauvegarde">Duel libre contre le boss</button>
         <label>Graphismes
@@ -76,7 +76,7 @@
       const query = new URLSearchParams(location.search);
       const direct = ['shot','scenario','photo','headless'].some(k=>query.has(k));
       try {
-        if (localStorage.getItem('vesper-vigile:serment:v2') || localStorage.getItem('vesper-vigile:serment:v1'))
+        if (localStorage.getItem('vesper-vigile:serment:v3') || localStorage.getItem('vesper-vigile:serment:v2') || localStorage.getItem('vesper-vigile:serment:v1'))
           play.textContent = 'Reprendre la campagne';
         const choice = localStorage.getItem('vesper:qualite');
         if (choice && [...quality.options].some(o=>o.value===choice)) quality.value=choice;

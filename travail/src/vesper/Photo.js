@@ -8,6 +8,10 @@ export function installerPhoto(engine) {
     active = on;
     engine.input.reset();
     engine.paused = on;
+    if (engine.ecoActive || engine.photoHD) {
+      engine.photoHD = on;
+      engine._onResize();
+    }
     engine.renderPipeline?.passes?.motionBlur?.reset();
     engine._pauseFrame = false;
     document.documentElement.classList.toggle('vv-photo',on);

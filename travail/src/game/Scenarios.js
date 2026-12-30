@@ -84,6 +84,7 @@ export function campaignReady(engine) {
   const dungeon = engine.get('dungeon');
   const loot = engine.get('loot');
   return !!(mode && dungeon.active && dungeon.mode === mode &&
+    (zone !== 'boss' || dungeon.chapter === (engine.vesperChapter ?? 0)) &&
     loot._ready && loot._scenario === zone && loot.progression &&
     engine.get('director').scenarioName === zone && engine.get('hero').stats);
 }
@@ -115,7 +116,7 @@ export async function applyScenario(engine, name) {
   engine.bus.emit('scenario', { name, cfg });
 
   // Settle: let streaming/GPU upload/particle warmup finish deterministically.
-  for (let i = 0; i < 30; i++) engine.tick(1 / 60);
+  for (let i = 0; i < 30; i++) engine.tick(1 / 60, !engine.vesperLive || i === 29);
   if (engine.vesperLive && !campaignReady(engine)) throw new Error('Zone incomplète · ' + name);
   return cfg;
 }

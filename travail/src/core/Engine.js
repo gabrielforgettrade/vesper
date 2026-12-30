@@ -20,6 +20,8 @@ export class Engine {
   constructor(container) {
     this.container = container;
 
+    const params = new URLSearchParams(location.search);
+    this.vesperLive = !['shot', 'headless', 'scenario'].some(key => params.has(key));
     const canvas = document.createElement('canvas');
     container.appendChild(canvas);
 
@@ -30,7 +32,7 @@ export class Engine {
       stencil: false,
       depth: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true, // screenshot harness reads the canvas
+      preserveDrawingBuffer: !this.vesperLive || params.get('photo') === '1',
       logarithmicDepthBuffer: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -58,7 +60,7 @@ export class Engine {
     this.clock = { dt: FIXED_DT, elapsed: 0, frame: 0, alpha: 0 };
 
     this.quality = this._detectQuality();
-    this.headless = new URLSearchParams(location.search).has('headless');
+    this.headless = params.has('headless');
 
     /* Dynamic resolution. The live loop scales the render pixel ratio down
        when frames run long and back up when there is headroom; see
@@ -66,8 +68,15 @@ export class Engine {
        whose frames must not depend on how fast the machine is. */
     this.renderScale = 1;
     this._resIdx = 0;
-    this._resWin = { ms: 0, n: 0, changedAt: 0 };
-    this._resGovern = !this.headless && !new URLSearchParams(location.search).has('shot');
+    // Le rendu logiciel commence au palier mesurable sur CPU. Éviter de
+    // réallouer plusieurs fois le canevas pendant le premier combat.
+    if (this.vesperLive && this.quality.eco) {
+      this._resIdx = RES_STEPS.length - 1;
+      this.renderScale = RES_STEPS[this._resIdx];
+    }
+    this._visualDt = Object.create(null);
+    this._resWin = { ms: 0, n: 0, changedAt: 0, lastRaise: -Infinity, stable: 0, cooldown: 0 };
+    this._resGovern = this.vesperLive;
     this.paused = false;
 
     this._modules = new Map();
@@ -86,21 +95,25 @@ export class Engine {
   _detectQuality() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const params = new URLSearchParams(location.search);
-    const q = params.get('q') ?? (document.documentElement.dataset.quality || null);
+    const q = params.get('q') || document.documentElement.dataset.quality || null;
     // Adapter la campagne au rendu CPU sans toucher aux scènes de référence.
-    const live = !['shot','headless','scenario'].some(key => params.has(key));
+    const live = this.vesperLive;
     let software = false;
     if (live && !q) {
       const gl = this.renderer.getContext();
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       const label = ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
-      software = /SwiftShader|llvmpipe|softpipe|software rasterizer/i.test(label || '');
+      software = /SwiftShader|llvmpipe|softpipe|lavapipe|software rasterizer|Microsoft Basic Render Driver/i.test(label || '');
     }
     if (live && (software || q === 'eco')) {
       return { tier:'low', eco:true, shadowRes:512, cascades:2,
         ssao:false, ssr:false, taa:false, volumetric:false, dpr:Math.min(dpr, 0.65) };
     }
-    const tier = q ?? 'ultra';
+    // Rester prudent si le navigateur masque les capacités matérielles.
+    // Les choix explicites et les captures restent prioritaires.
+    const limited = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+    const autoTier = live ? (limited ? 'low' : 'med') : 'ultra';
+    const tier = q ?? autoTier;
     const TIERS = {
       low:   { tier: 'low',   shadowRes: 1024, cascades: 2, ssao: false, ssr: false, taa: false, volumetric: false, dpr: Math.min(dpr, 1) },
       med:   { tier: 'med',   shadowRes: 2048, cascades: 3, ssao: true,  ssr: false, taa: true,  volumetric: true,  dpr: Math.min(dpr, 1) },
@@ -128,7 +141,7 @@ export class Engine {
        `?q=low` was never affected. Corrected here.
        `Object.hasOwn` is the check that means what it says. */
     const cfg = Object.hasOwn(TIERS, tier) ? TIERS[tier] : null;
-    return cfg ?? { tier: 'ultra', shadowRes: 4096, cascades: 4, ssao: true, ssr: true, taa: true, volumetric: true, dpr: 1 };
+    return cfg ?? TIERS[autoTier];
   }
 
   /** Deterministic PRNG, memoized per key so repeat calls give the same stream. */
@@ -189,19 +202,32 @@ export class Engine {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
     this._pauseFrame = false;
+    const sizeChanged = this.width !== w || this.height !== h;
+    const layoutChanged = sizeChanged || this._uiDpr !== devicePixelRatio;
+    this._uiDpr = devicePixelRatio;
     this.width = w; this.height = h;
-    this.renderer.setPixelRatio(this.quality.dpr * this.renderScale);
-    this.renderer.setSize(w, h, false);
+    // Même budget de fragments en Économie sur un grand écran externe.
+    const dpr = this.quality.eco ? Math.min(this.quality.dpr, Math.sqrt(960 * 540 / (w * h))) : this.quality.dpr;
+    // Une photo est rendue une seule fois. Remonter la définition du
+    // canevas, sans appliquer ce coût aux images de combat suivantes.
+    const ratio = this.ecoActive && this.photoHD
+      ? Math.min(1.5,Math.sqrt(2560*1440/(w*h))) : dpr * this.renderScale;
+    if (sizeChanged || this.renderer.getPixelRatio() !== ratio) {
+      this.renderer.setDrawingBufferSize(w, h, ratio);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     for (const { id, m } of this._ordered) {
       if (m.__dead) continue;
+      // Le HUD utilise des pixels CSS indépendants du tampon 3D.
+      if (id === 'hud' && !layoutChanged && m.vw === w && m.vh === h) continue;
       try { m.resize?.(w, h); } catch (e) { console.error(`[resize:${id}]`, e); }
     }
   }
 
   /** One fixed-timestep simulation tick (no render). */
   tick(dt = FIXED_DT, drawHud = true) {
+    this.presenting = drawHud || !this.vesperLive;
     this.clock.dt = dt;
     this.clock.elapsed += dt;
     this.clock.frame++;
@@ -211,11 +237,11 @@ export class Engine {
       // Les rattrapages simulent chaque collision. Leur interface ne sera
       // affichée qu’une fois, avec le temps écoulé de toutes les étapes.
       let delta = dt;
-      if (id === 'hud') {
-        this._hudDt = (this._hudDt || 0) + dt;
-        if (!drawHud) continue;
-        delta = this._hudDt;
-        this._hudDt = 0;
+      if (this.vesperLive && (id === 'hud' || id === 'vfx' || id === 'decals' || id === 'props')) {
+        this._visualDt[id] = (this._visualDt[id] || 0) + dt;
+        if (!this.presenting) continue;
+        delta = this._visualDt[id];
+        this._visualDt[id] = 0;
       }
       this.profiler.begin(id);
       try {
@@ -230,9 +256,13 @@ export class Engine {
     this.input.endFrame();
   }
 
+  get ecoActive() {
+    return this.vesperLive && this.quality.eco && !this._ecoFailed;
+  }
+
   renderFrame() {
     this.renderer.info.reset();
-    if (this.quality.eco && !this._ecoFailed && this.vesperLive) {
+    if (this.ecoActive) {
       try {
         this._ecoRenderer ??= new EcoRenderer(this);
         this._ecoRenderer.render();
@@ -294,7 +324,7 @@ export class Engine {
        the slack every tick lands on every second frame (599 of 599), and the
        debt carries into the next tick so the sim clock does not drift. A frame that
        produced no tick is not drawn at all: it would be the same picture,
-       and the canvas keeps the last one (`preserveDrawingBuffer`). Motion is
+       and the compositor retains the last presented image. Motion is
        an even 60 fps, and a 120 Hz display renders half as many frames. */
     // Clamp so a stall never produces a spiral of death.
     // Le mode économique conserve le pas physique de 1/60 s avec un plafond
@@ -304,7 +334,7 @@ export class Engine {
     let steps = 0;
     while (this._acc >= FIXED_DT - TICK_SLACK && steps < maxSteps) {
       const last = steps + 1 === maxSteps || this._acc - FIXED_DT < FIXED_DT - TICK_SLACK;
-      this.tick(FIXED_DT, last || !this.quality.eco);
+      this.tick(FIXED_DT, last || !this.vesperLive);
       this._acc -= FIXED_DT;
       steps++;
     }
@@ -312,24 +342,34 @@ export class Engine {
     if (steps > 0) this.renderFrame();
   }
 
-  /**
-   * Step the render scale over one-second windows of real frame time: down a
-   * step below ~45 fps, back up above ~75 fps once the last change is 4 s old.
-   * The hysteresis keeps it from flapping, and the window after a change is
-   * discarded so the resize itself is not counted against the new scale.
-   */
+  // Réagir aux ralentissements durables, y compris aux images > 250 ms.
+  // Une seule image de chargement ne peut pas remplir la fenêtre. Une
+  // remontée exige six secondes stables, même sur un écran limité à 60 Hz.
   _governResolution(ms, now) {
-    if (document.hidden || (ms > 250 && !this.quality.eco)) return;
-    if (this.paused) return;
     const w = this._resWin;
-    w.ms += ms; w.n++;
-    if (w.ms < 1000) return;
+    if (document.hidden || this.paused || !ms) {
+      w.ms = w.n = w.stable = 0;
+      return;
+    }
+    w.ms += Math.min(120, ms);
+    w.n++;
+    if (w.ms < 720) return;
     const avg = w.ms / w.n;
-    w.ms = 0; w.n = 0;
+    w.stable = avg <= 17.5 ? w.stable + w.ms : 0;
+    w.ms = w.n = 0;
     let idx = this._resIdx;
-    if (avg > 1000 / 45 && idx < RES_STEPS.length - 1) idx++;
-    else if (avg < 1000 / 75 && idx > 0 && now - w.changedAt > 4000) idx--;
+    if (avg > 1000 / 45) {
+      const jump = avg > 90 ? 3 : avg > 50 ? 2 : 1;
+      idx = Math.min(RES_STEPS.length - 1, idx + jump);
+    } else if (idx > 0 && w.stable >= 6000) {
+      // Si le palier supérieur était trop cher, espacer les essais.
+      if (now - w.changedAt < w.cooldown) return;
+      idx--;
+      w.lastRaise = now;
+    }
     if (idx === this._resIdx) return;
+    w.cooldown = idx > this._resIdx && now - w.lastRaise < 3000 ? 24000 : 0;
+    w.stable = 0;
     this._resIdx = idx;
     this.renderScale = RES_STEPS[idx];
     w.changedAt = now;

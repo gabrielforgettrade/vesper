@@ -1,3 +1,4 @@
+import { chapitre } from '../../vesper/Chapitres.js';
 /**
  * THE NINTH VIGIL — world state.
  *
@@ -114,6 +115,7 @@ export class WorldState {
     return LEVEL_NAMES[this.depth - 1] ?? `Beyond the Ninth — Depth ${this.depth}`;
   }
   get bossName() {
+    if (this.engine.vesperLive) return chapitre(this.engine).boss;
     return BOSS_NAMES[(this.depth - 1) % BOSS_NAMES.length];
   }
   /** Monotonically increases on every meaningful mutation — cheap dirty flag. */

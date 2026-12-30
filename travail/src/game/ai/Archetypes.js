@@ -230,6 +230,53 @@ export const ARCHETYPES = {
   },
 };
 
+// Les deux duels conservent le même contrat de collision que le Seigneur.
+// Une seule frappe par empreinte. L'anneau suit le lanceur et laisse son cœur
+// libre. La cible du cercle est figée dès le début de l'incantation.
+const duels = {
+  ysilde: [
+    { ...A.bossMeteor, id: 'ysilde.gel', damageType: 'cold', label: 'Gel de nacre', cue: 'SORS DU CERCLE',
+      color: 0x66dfff, phase: 1, radius: 3.3, predict: 0.18, salvo: 1, salvoSpread: 0,
+      damage: 32, windup: 1.55, cooldown: 5.4 },
+    { ...A.bossQuake, id: 'ysilde.halo', damageType: 'cold', label: 'Halo polaire', cue: 'REJOINS YSILDE',
+      color: 0x80bcff, phase: 1, arenaCentre: false, radius: 14, inner: 5.6,
+      minRange: 5.3, range: 12, damage: 43, windup: 2.15, cooldown: 10 },
+    { ...A.bossCharge, id: 'ysilde.rayon', damageType: 'cold', label: 'Rayon de givre', cue: 'ÉCARTE-TOI DU RAYON',
+      color: 0xaf91ff, phase: 2, width: 2.7, minRange: 0, range: 20, length: 21,
+      damage: 36, windup: 1.6, strike: 0.3, lunge: 0, cooldown: 6.8 },
+    { ...A.bossCleave, id: 'ysilde.vent', damageType: 'cold', label: 'Bise du lac', cue: 'PASSE DERRIÈRE ELLE',
+      color: 0xabfaff, phase: 3, angle: 82 * DEG, length: 8, range: 7.5,
+      damage: 37, windup: 1.46, lunge: 0, cooldown: 5 },
+  ],
+  orven: [
+    { ...A.bossCharge, id: 'orven.charge', label: 'Charge des ronces', cue: 'ESQUIVE DE CÔTÉ',
+      color: 0xff475b, phase: 1, width: 3.5, minRange: 5, length: 16, range: 15,
+      damage: 42, windup: 1.7, lunge: 25, cooldown: 8.6 },
+    { ...A.bossCleave, id: 'orven.faux', label: 'Faux des bois', cue: 'PASSE DERRIÈRE LUI',
+      color: 0xffab4b, phase: 1, angle: 126 * DEG, length: 7.2, range: 6.8,
+      damage: 37, windup: 1.6, cooldown: 4.2 },
+    { ...A.bossSlam, id: 'orven.racines', damageType: 'poison', label: 'Racines sanglantes', cue: 'REPRENDS TES DISTANCES',
+      color: 0xff2e70, phase: 2, radius: 5.8, range: 5.8, lunge: 0,
+      damage: 48, windup: 1.8, cooldown: 8.1 },
+    { ...A.bossMeteor, id: 'orven.epines', damageType: 'poison', label: 'Éclosion d’épines', cue: 'SORS DU CERCLE',
+      color: 0xdfff53, phase: 3, radius: 3.8, salvo: 1, salvoSpread: 0, predict: 0.35,
+      damage: 39, windup: 1.7, cooldown: 7.6 },
+  ],
+};
+
+function duel(attacks) {
+  return {
+    ...ARCHETYPES.boss, attacks, summonAttack: null,
+    phases: ARCHETYPES.boss.phases.map((phase, index) => ({
+      ...phase, adds: 0, castMul: [1, 0.95, 0.88][index],
+      abilities: attacks.filter(a => a.phase <= index + 1).map(a => a.id),
+    })),
+    enrage: { ...ARCHETYPES.boss.enrage, castMul: 0.82, damageMul: 1.2 },
+  };
+}
+const ysilde = duel(duels.ysilde);
+const orven = duel(duels.orven);
+
 /* Everything the boss can throw, by id — the phase table references these. */
 export const BOSS_ABILITIES = {
   'boss.cleave': A.bossCleave,
@@ -238,6 +285,7 @@ export const BOSS_ABILITIES = {
   'boss.quake': A.bossQuake,
   'boss.meteor': A.bossMeteor,
   'boss.summon': A.bossSummon,
+  ...Object.fromEntries([...duels.ysilde, ...duels.orven].map(a => [a.id, a])),
 };
 
 /* ------------------------------------------------------------------ *
@@ -295,7 +343,8 @@ export function resolveArchetypeKey(entity) {
  */
 export function buildArchetype(entity) {
   const key = resolveArchetypeKey(entity);
-  const base = ARCHETYPES[key] ?? ARCHETYPES.grunt;
+  const royal = entity?.type === 'ysilde' ? ysilde : entity?.type === 'orven' ? orven : null;
+  const base = (key === 'boss' && royal) || ARCHETYPES[key] || ARCHETYPES.grunt;
   const out = {
     key,
     id: base.id,

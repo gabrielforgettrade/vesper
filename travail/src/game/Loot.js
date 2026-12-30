@@ -1254,7 +1254,7 @@ export class Loot {
   _owesRelic(isBoss, elite) {
     if (!this.engine.vesperLive) return false;
     return isBoss
-      ? this._scenario === 'boss' && this._relics.size === Number(this._championRewarded)
+      ? this._scenario === 'boss' && this._relics.size === Number(this._championRewarded) + (this.engine.vesperChapter ?? 0)
       : this._scenario === 'dungeon' && elite && !this._championRewarded;
   }
 
@@ -1284,7 +1284,8 @@ export class Loot {
       if (item.relicId) {
         // Poser la relique à portée, même après un tir au-delà d'une grille.
         const pos = hero?.position ?? origin;
-        reward = this.dropItem(item, this._besideHero(pos, this.pendingRewards.length ? -1 : 1),
+        const slot = this.pendingRewards.length;
+        reward = this.dropItem(item, this._besideHero(pos, slot % 2 ? -1 : 1, slot >= 2 ? 2 : 0),
           {launch:false, rand, reward:true});
         if (reward) {
           this._relics.add(item.relicId);
@@ -1318,7 +1319,7 @@ export class Loot {
    * @returns {object[]} items (gear, gold, potions, materials), best first
    */
   rollDrops(rand, { species = 'skeleton', elite = false, isBoss = false, level = 1 } = {}) {
-    const prof = PROFILES[species] ?? DEFAULT_PROFILE;
+    const prof = (isBoss ? PROFILES.boss : PROFILES[species]) ?? DEFAULT_PROFILE;
     const out = [];
     const mf = this.progression.derived.magicFind ?? 0;
 
@@ -1339,11 +1340,12 @@ export class Loot {
     for (let i = 0; i < n; i++) {
       // Remplacer un tirage d'équipement, sans ajouter une deuxième récompense.
       if (grantRelic && i === n - 1) {
-        const pool = VESPER_RELICS.filter(r => !this._relics.has(r.id));
+        const chapter = isBoss ? (this.engine.vesperChapter ?? 0) : 0;
+        const pool = VESPER_RELICS.filter(r => (r.chapter ?? 0) === chapter && !this._relics.has(r.id));
         if (!pool.length) throw new Error('Aucune relique inédite disponible');
         const relic = pool[Math.floor(rand() * pool.length)];
         const item = this._gearItem(rand, {
-          relicId:relic.id, ilvl:ilvlBase, luck, uid:'vesper:' + (this._dropOrdinal + i),
+          relicId:relic.id, ilvl:Math.min(100, ilvlBase + chapter * 4), luck, uid:'vesper:' + (this._dropOrdinal + i),
         });
         item.reqLevel = Math.min(item.reqLevel, this.progression.level);
         out.push(item);
@@ -1629,13 +1631,14 @@ export class Loot {
 
   // Dépôt et récompense garantie doivent rester du côté accessible d’une
   // paroi. Si les deux côtés sont pris, le pied du personnage reste valable.
-  _besideHero(pos, side) {
+  _besideHero(pos, side, start = 0) {
     const physics = this.engine.get('physics');
     const dungeon = this.engine.get('dungeon');
     const y = this._groundY(pos.x, pos.z) + 0.35;
     for (let i = 0; i < 4; i++) {
-      const offset = (i % 2 ? -1 : 1) * side * 0.85;
-      const x = pos.x + (i < 2 ? offset : 0), z = pos.z + (i >= 2 ? offset : 0);
+      const j = (start + i) % 4;
+      const offset = (j % 2 ? -1 : 1) * side * 0.85;
+      const x = pos.x + (j < 2 ? offset : 0), z = pos.z + (j >= 2 ? offset : 0);
       if (dungeon?.active && !dungeon.isWalkable(x, z)) continue;
       if (physics?.travelFraction?.(pos.x, y, pos.z, x, this._groundY(x, z) + 0.35, z, 0.16) < 1) continue;
       return _v.set(x, pos.y, z);
@@ -1648,15 +1651,15 @@ export class Loot {
   _returnRewards() {
     const pos = this.engine.get('hero')?.position;
     if (!pos) return;
-    let side = 1;
+    let slot = 0;
     for (const d of this.drops) {
       if (!d.reward || d.picked) continue;
-      const point = this._besideHero(pos, side);
+      const point = this._besideHero(pos, slot % 2 ? -1 : 1, slot >= 2 ? 2 : 0);
       d.x = point.x;
       d.z = point.z;
       d.groundY = this._groundY(d.x, d.z);
       d.y = d.groundY + 0.02;
-      side *= -1;
+      slot++;
     }
   }
 
@@ -1773,6 +1776,7 @@ export class Loot {
     }
 
     /* ---------- presentation ---------- */
+    if (this.engine.presenting === false) return;
     this.beamMat.uniforms.uTime.value = elapsed;
     this.poolMat.uniforms.uTime.value = elapsed;
     this._writeLayers(elapsed, hx, hz);

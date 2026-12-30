@@ -102,7 +102,7 @@ export class BossController {
     const bus = this.engine.bus;
     try {
       bus.emit('camera:shake', { amp: 0.72, freq: 11, duration: 1.15 });
-      bus.emit('ui:toast', { text: this.engine.vesperLive ? 'Seigneur des cendres · Phase ' + this.phaseLabel : `${this.arch.label} — Phase ${this.phaseLabel}`, tier: 'boss' });
+      bus.emit('ui:toast', { text: this.engine.vesperLive ? (a.entity?.name ?? 'Seigneur des cendres') + ' · Phase ' + this.phaseLabel : `${this.arch.label} — Phase ${this.phaseLabel}`, tier: 'boss' });
       bus.emit('ability:cast', {
         id: 'boss.phase', caster: a.entity, casterId: a.id,
         origin: { x: a.px, y: a.py + a.height * 0.55, z: a.pz },
@@ -135,7 +135,8 @@ export class BossController {
         agent.damageMul = E.damageMul ?? 1.3;
         agent.cooldowns.clear();
         try {
-          this.engine.bus.emit('ui:toast', { text: this.engine.vesperLive ? 'Le Seigneur des cendres entre en rage' : `${this.arch.label} ENRAGES`, tier: 'danger' });
+          const name = agent.entity?.def?.title ? agent.entity.name : 'Le Seigneur des cendres';
+          this.engine.bus.emit('ui:toast', { text: this.engine.vesperLive ? name + ' entre en rage' : `${this.arch.label} ENRAGES`, tier: 'danger' });
           this.engine.bus.emit('camera:shake', { amp: 0.85, freq: 9, duration: 1.6 });
         } catch { /* ignore */ }
       }

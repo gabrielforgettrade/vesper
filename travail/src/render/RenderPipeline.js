@@ -564,12 +564,15 @@ export class RenderPipeline {
 
   async init() {
     try {
-      this._build();
+      // Le rendu logiciel dessine directement la scène économique.
+      // Garder les paramètres partagés avec les effets, sans allouer de
+      // cibles HDR ni fournir une fausse profondeur aux télégraphes.
+      if (!this.engine.quality.eco) this._build();
       this.applyLook(this.params.grade);
       this._syncExposureBudget();
       this._syncPasses();
       this.resize(this.engine.width || 1, this.engine.height || 1);
-      this._shimCompile();
+      if (this.composer) this._shimCompile();
     } catch (e) {
       console.error('[render] pipeline disabled —', e);
       this.__dead = true;
@@ -815,8 +818,9 @@ export class RenderPipeline {
     this._ph = ph;
 
     const composer = new EffectComposer(renderer);
-    composer.setPixelRatio(this._dpr);
-    composer.setSize(w, h);
+    // EffectComposer hérite de la taille et du ratio du moteur.
+    this._composerWidth = w;
+    this._composerHeight = h;
     this.composer = composer;
 
     const P = this.passes;
@@ -1068,12 +1072,18 @@ export class RenderPipeline {
     if (!this.composer || this.__dead) return;
     const w = Math.max(2, width | 0);
     const h = Math.max(2, height | 0);
+    const previousDpr = this._dpr;
     this._dpr = this.renderer.getPixelRatio() || 1;
     this._pw = Math.max(2, Math.round(w * this._dpr));
     this._ph = Math.max(2, Math.round(h * this._dpr));
 
-    this.composer.setPixelRatio(this._dpr);
-    this.composer.setSize(w, h);
+    // setPixelRatio appelle déjà setSize pour chaque passe.
+    if (previousDpr !== this._dpr) this.composer.setPixelRatio(this._dpr);
+    if (w !== this._composerWidth || h !== this._composerHeight) {
+      this.composer.setSize(w, h);
+      this._composerWidth = w;
+      this._composerHeight = h;
+    }
 
     if (this.gbuffer) {
       const t = this._tier();
@@ -1273,6 +1283,30 @@ export class RenderPipeline {
         p.ssrWetness = 0.53;
         p.grain = 0.018;
         p.bloomStrength = 0.115;
+      } else if (this.engine.vesperLive && name === 'boss') {
+        // Plafonner les reflets de l'armure avant le halo. Le gain publié
+        // aux effets conserve la même référence pour les zones de danger.
+        const lake = this.engine.vesperChapter === 1;
+        const garden = this.engine.vesperChapter === 2;
+        p.exposureKey = 0.13;
+        p.exposureMaxGain = lake || garden ? 2.02 : 1.78;
+        p.bloomStrength = lake ? 0.085 : 0.072;
+        p.whitePoint = 0.84;
+        p.blackPoint = lake || garden ? 0.028 : 0.057;
+        p.gradeShoulder = 0.62;
+        p.highlightDesat = 0.60;
+        p.saturation = 0.87;
+        p.ssrWetness = lake ? 0.58 : 0.26;
+        p.grain = 0.014;
+        p.vignette = 0.33;
+        if (lake || garden) {
+          // LUT neutre des extérieurs pour préserver le cyan et le carmin.
+          p.grade = 'moor';
+          p.tintAmount = 0.42;
+          p.slate = lake ? [0.81, 1.035, 1.21] : [0.87, 1.04, 0.99];
+          p.shadowTint = lake ? [0.78, 1.04, 1.25] : [0.81, 1.17, 0.95];
+          p.highlightTint = lake ? [0.89, 1.06, 1.12] : [1.14, 0.95, 1.02];
+        }
       }
 
       // Weather pushes wetness and haze around.
@@ -1316,22 +1350,18 @@ export class RenderPipeline {
       // Bloom is authored in scene-linear units and the gain just moved.
       this._syncExposureBudget();
       this._syncPasses();
+      if (!this.composer) return;
       this._scanLights();
       this.passes.autoExposure?.reset();
       this.passes.motionBlur?.reset();
       this._lightWeight = 0;
       this._focus = this._focusTarget();
 
-      /*
-       * Warm every program this scenario needs while the loading screen is still
-       * up. Twice, on purpose: the world modules have already rebuilt by the time
-       * we are called, but `Scenarios.applyScenario` then settles the sim for 30
-       * ticks, and the Director spawns its encounter inside those ticks — so the
-       * monsters' materials do not exist yet. The deferred pass catches them, and
-       * `render()` forces it if the settle never happens.
-       */
+      // En campagne, attendre les invocations du directeur avant de
+      // préparer les shaders une seule fois pendant les 30 pas de départ.
+      // render() assure le préchauffage si ces pas ont été interrompus.
       this._shimCompile();
-      this.prewarm();
+      if (!this.engine.vesperLive) this.prewarm();
       this._prewarmAt = (this.engine.clock?.frame ?? 0) + 24;
     } catch (e) {
       console.warn('[render] applyScenario —', e);

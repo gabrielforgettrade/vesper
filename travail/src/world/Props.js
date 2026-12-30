@@ -458,6 +458,9 @@ export class Props {
     if (!this.ready) return;
     try {
       this._clear();
+      // Les deux royaumes possèdent leurs propres piliers et particules.
+      // Éviter de superposer des autels et des obstructions de l’arène I.
+      if (name === 'boss' && this.engine.vesperLive && this.engine.vesperChapter > 0) return;
       const env = cfg.env ?? {};
       this.biome = ['town', 'moor', 'crypt', 'hell'].includes(env.biome) ? env.biome : 'moor';
       this.density = DENSITY[cfg.spawn?.props] !== undefined ? cfg.spawn.props : 'scattered';

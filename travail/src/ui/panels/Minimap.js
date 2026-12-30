@@ -1,3 +1,4 @@
+import { chapitre } from '../../vesper/Chapitres.js';
 /**
  * THE NINTH VIGIL — Minimap
  * ---------------------------------------------------------------------------
@@ -80,7 +81,7 @@ export class Minimap {
     const uri = this.cv.toDataURL('image/png');
     if (this.map) this.map.style.backgroundImage = `url("${uri}")`;
     if (this.label) this.label.textContent = this.engine.vesperLive
-      ? (name === 'boss' ? 'Arène des cendres'
+      ? (name === 'boss' ? chapitre(this.engine).zone
         : this.engine.get('loot')?.progression?.refuge?.cible ? 'Ossuaire des échos' : 'Crypte des Veilleurs')
       : (Object.hasOwn(ZONE, name) ? ZONE[name] : 'UNCHARTED').toUpperCase();
   }
@@ -176,6 +177,27 @@ export class Minimap {
     ctx.clearRect(0, 0, P, P);
     ctx.fillStyle = '#0a0b0e';
     ctx.fillRect(0, 0, P, P);
+    if (dun.chapter && dun.navMask) {
+      // Même découpe et mêmes colonnes que la grille de déplacement.
+      const { data, W } = dun.navMask;
+      const step = P/W;
+      const ice = dun.chapter === 1;
+      const fill = ctx.createRadialGradient(P*.43,P*.39,0,P/2,P/2,P*.46);
+      fill.addColorStop(0,ice ? '#446482' : '#386452');
+      fill.addColorStop(1,ice ? '#172340' : '#142723');
+      ctx.fillStyle = fill;
+      for (let i=0; i<data.length; i++) {
+        if (data[i]) ctx.fillRect((i%W)*step,Math.floor(i/W)*step,step+.6,step+.6);
+      }
+      ctx.fillStyle = ice ? '#91c9de' : '#d1b473';
+      for (let i=0; i<data.length; i++) {
+        if (data[i] && (!data[i-1] || !data[i+1] || !data[i-W] || !data[i+W])) {
+          ctx.fillRect((i%W)*step,Math.floor(i/W)*step,step+.6,step+.6);
+        }
+      }
+      this._finishPlate(ctx,P);
+      return;
+    }
     /* a circular arena floor with a broken rim */
     const c = P * 0.5;
     const rr = P * 0.40;

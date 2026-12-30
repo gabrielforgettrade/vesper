@@ -1621,7 +1621,7 @@ export class AI {
     const payload = {
       target: t.entity,
       amount,
-      type: atk.danger === 'aoe' ? 'necrotic' : 'physical',
+      type: atk.damageType ?? (atk.danger === 'aoe' ? 'necrotic' : 'physical'),
       crit: false,
       hitPoint: { x: hitX, y: (t.y ?? 0) + 1.05, z: hitZ },
       hitNormal: { x: Math.cos(yaw + Math.PI), y: 0, z: Math.sin(yaw + Math.PI) },

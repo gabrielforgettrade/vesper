@@ -290,7 +290,9 @@ export class Decals {
       this.clear();
       this.surface.refresh();
       this.telegraphs?.setBiome(cfg?.env?.biome ?? 'crypt');
-      this._dress(name, cfg);
+      // Les royaumes ont déjà leurs propres rosaces. En Économie seuls
+      // les marqueurs d’attaque et les ombres de contact sont dessinés.
+      if (!this.engine.ecoActive && !(name === 'boss' && this.engine.vesperChapter > 0)) this._dress(name, cfg);
       this._dressed = name;
       // The light rig has just been rebuilt for this scenario; re-decide whether
       // the shadow samplers fit before the first frame is drawn.
@@ -441,7 +443,7 @@ export class Decals {
    *          emissive?:number,project?:boolean}} o
    */
   spawn(type, o) {
-    if (!this.enabled || this.__dead) return null;
+    if (!this.enabled || this.__dead || this.engine.ecoActive) return null;
     const def = DECAL_TYPES[type];
     if (!def || !o) return null;
     if (this._frameSpawns >= 8) { this._stats.rejected++; return null; }
@@ -1216,7 +1218,7 @@ class ContactShadows {
     this._hero(elapsed);
     this._monsters(elapsed);
     this._npcs(elapsed);
-    this._propAnchors(elapsed);
+    if (!this.engine.ecoActive) this._propAnchors(elapsed);
 
     for (const [key, rec] of this.recs) {
       if (this._seen.has(key)) continue;

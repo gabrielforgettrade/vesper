@@ -140,7 +140,8 @@ export class AssetForge {
     if (engine.maxAniso) this.maxAniso = engine.maxAniso;
 
     const tier = engine.quality?.tier ?? 'ultra';
-    this.defaultSize = engine.quality?.eco ? 128 : tier === 'low' ? 512 : 1024;
+    const compact = tier === 'low' || (engine.vesperLive && tier === 'med');
+    this.defaultSize = engine.quality?.eco ? 128 : compact ? 512 : 1024;
     this.maxSize = engine.quality?.eco ? 256 : tier === 'low' ? 512 : tier === 'med' ? 1024 : 2048;
     // Soft VRAM ceiling for generated maps. The frame budget allows 320 MB of
     // GPU textures in total and render targets need a large slice of that, so
@@ -462,27 +463,29 @@ export class AssetForge {
     const kind = this._resolve(opts.kind);
     let size = opts.size ?? this.defaultSize;
     size = 1 << Math.round(Math.log2(Math.max(32, Math.min(this.maxSize, size))));
+    const tint = opts.tint
+      ? [+(+opts.tint[0]).toFixed(4), +(+opts.tint[1]).toFixed(4), +(+opts.tint[2]).toFixed(4)]
+      : null;
+    const seed = (opts.seed ?? 1) | 0;
+    const tiling = +(opts.tiling ?? 1) || 1;
+    // Réutiliser les cartes déjà résidentes, même si le budget pour les
+    // prochaines créations vient de baisser. Le pavage partage sa source.
+    const hasBase = n => this._base.has(kind + '|' + n + '|' + seed + '|' + (tint ? tint.join(',') : '-'));
+    if (hasBase(size)) return { kind, size, seed, tiling, tint };
     const used = this.memoryBytes();
     // Ne jamais agrandir une petite carte sous pression mémoire. Une limite
     // du profil graphique ne constitue pas un dépassement du budget.
     const initial = size;
-    const minimum = Math.min(initial, 256);
-    if (used > this.budgetBytes) size = Math.max(minimum, size >> 2);
-    else if (used > this.budgetBytes * 0.75) size = Math.max(minimum, size >> 1);
+    const minimum = Math.min(size, 256);
+    if (used > this.budgetBytes * 0.75) {
+      size = Math.max(minimum, size >> 1);
+      if (used > this.budgetBytes && !hasBase(size)) size = Math.max(minimum, size >> 1);
+    }
     if (size < initial && !this._budgetWarned) {
       this._budgetWarned = true;
       console.warn(`[assets] texture budget reached (${(used / 1048576) | 0}MB) — new maps degrade to ${size}px`);
     }
-    const tint = opts.tint
-      ? [+(+opts.tint[0]).toFixed(4), +(+opts.tint[1]).toFixed(4), +(+opts.tint[2]).toFixed(4)]
-      : null;
-    return {
-      kind,
-      size,
-      seed: (opts.seed ?? 1) | 0,
-      tiling: +(opts.tiling ?? 1) || 1,
-      tint,
-    };
+    return { kind, size, seed, tiling, tint };
   }
 
   _baseSet(o) {

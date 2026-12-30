@@ -785,7 +785,7 @@ export class CameraRig {
       if (input.justPressed('KeyT') && this._resolveBoss()?.en?.hp > 0) {
         this.trackBoss = !this.trackBoss;
         this.engine.bus.emit('ui:toast', {
-          text: this.trackBoss ? 'Seigneur ciblé · T pour libérer' : 'Visée libre', tier:'info',
+          text: this.trackBoss ? 'Gardien ciblé · T pour libérer' : 'Visée libre', tier:'info',
         });
       }
       if (this.thirdPerson) {
@@ -1393,7 +1393,9 @@ export class CameraRig {
 
   _updateOcclusion(dt) {
     const noHero = !this._heroModule && !this._heroRoot;
-    if (!this.cfg.occlusion || noHero) { if (this._faded.size) this._fadeAllOut(dt); return; }
+    // Le décor de secours remplace les accessoires de la scène. Les
+    // tester par rayons coûte du temps pour des objets qui ne sont pas dessinés.
+    if (this.engine.ecoActive || !this.cfg.occlusion || noHero) { if (this._faded.size) this._fadeAllOut(dt); return; }
     const scene = this.engine.scene;
     if (!scene) return;
 

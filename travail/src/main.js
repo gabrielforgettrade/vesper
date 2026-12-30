@@ -34,6 +34,7 @@ engine.vesperTraining = engine.vesperLive && document.documentElement.dataset.ru
 engine.photoStart = engine.vesperLive && params.get('photo') === '1';
 engine.vesperKeepGear = false;
 engine.vesperBlessing = null;
+engine.vesperChapter = 0;
 engine.vesperVictory = false;
 if (engine.vesperLive) engine.input.userActed = true;
 window.engine = engine;
@@ -82,7 +83,7 @@ const boot = (async () => {
   }
 
   // Warm shader compilation so the first real frames aren't a hitch.
-  if (!engine.quality.eco && !engine.photoStart) {
+  if (!engine.vesperLive && !engine.quality.eco && !engine.photoStart) {
     try { engine.renderer.compile(engine.scene, engine.camera); } catch {}
   }
 

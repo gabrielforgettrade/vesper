@@ -49,6 +49,7 @@ import { Layout } from './dungeon/Layout.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, LADDER, snap } from './dungeon/Pieces.js';
 import { buildArena } from './dungeon/Arena.js';
+import { buildRealm } from './dungeon/Royaumes.js';
 import { trsInto } from './dungeon/Geom.js';
 
 const _m = new THREE.Matrix4();
@@ -317,13 +318,17 @@ export class Dungeon {
      * The `?shot=` harness path never reproduced it (Terrain boots straight to
      * 'crypt'), which is exactly why screenshot verification kept passing.
      */
+    // Le même scénario « boss » dessert trois arènes, même lors d'une reprise.
+    const chapter = mode === 'arena' && this.engine.vesperLive && [1, 2].includes(this.engine.vesperChapter)
+      ? this.engine.vesperChapter : 0;
     const groundMoved =
       mode !== 'off' && this._ground && Math.abs(this._g(0, 0) - this.floorY) > 0.05;
     // Une tentative interrompue a déjà inscrit son mode, mais aucun décor utilisable.
-    if (this._builtSeed === this.seed && mode === this.mode && biome === this.biome && !groundMoved && (mode === 'off' || this.active)) {
+    if (this._builtSeed === this.seed && this.chapter === chapter && mode === this.mode && biome === this.biome && !groundMoved && (mode === 'off' || this.active)) {
       this._reseatLights();
       return;
     }
+    this.chapter = chapter;
     this.mode = mode;
     this.biome = biome;
     this._applyTint(biome);
@@ -369,6 +374,7 @@ export class Dungeon {
 
   update(dt, elapsed) {
     if (!this.active) return;
+    this._realm?.update(elapsed);
     // The camera moves, so the roof cull is re-evaluated — cheaply, and only
     // every eighth frame; it only ever flips when the camera crosses the
     // springing line, which gameplay never does.
@@ -409,6 +415,10 @@ export class Dungeon {
   }
 
   _teardown() {
+    this._realm?.dispose();
+    this._realm = null;
+    this.arena = null;
+    this._arenaNav = null;
     this._retirerInsignes?.();
     this._retirerInsignes = null;
     this._hideTerrainSurface(false);
@@ -1665,11 +1675,13 @@ export class Dungeon {
    * ================================================================ */
 
   _buildArena() {
-    const res = buildArena(this, this.engine.freshRand(this.seed ^ 0xa1e4));
+    const res = this.chapter
+      ? buildRealm(this, this.chapter, this.engine.freshRand(this.seed ^ this.chapter))
+      : buildArena(this, this.engine.freshRand(this.seed ^ 0xa1e4));
     this.layout = null;
     this.rooms = res.rooms;
     this.bounds = res.bounds;
-    this.floorY = 0;
+    this.floorY = this.chapter ? res.heightAt(0, 0) : 0;
     this.navMask = res.navMask;
     this._arenaNav = res.nav;
     this._spawns = res.spawns;
@@ -1686,7 +1698,7 @@ export class Dungeon {
     const inradius = Math.min((b.maxX - b.minX), (b.maxZ - b.minZ)) * 0.5 - 2;
     this.arena.x = (b.minX + b.maxX) * 0.5;
     this.arena.z = (b.minZ + b.maxZ) * 0.5;
-    this.arena.r = Math.max(9, inradius * 0.94);
+    this.arena.r = res.limit ?? Math.max(9, inradius * 0.94);
   }
 
   /* ================================================================ *

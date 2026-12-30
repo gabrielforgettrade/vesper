@@ -1,3 +1,4 @@
+import { chapitre } from '../vesper/Chapitres.js';
 import { fiche, forme, prime } from '../vesper/Talents.js';
 /**
  * THE NINTH VIGIL — Bestiary
@@ -530,7 +531,8 @@ export class Bestiary {
           while (d > 4.0 && !frame.visible(hx + ca * d, hz + sa * d, 0.10, 0.10, 0.34)) d -= 0.4;
         }
         const bx = hx + Math.cos(ang) * d, bz = hz + Math.sin(ang) * d;
-        const boss = this.spawn('boss', { x: bx, z: bz }, { level: (spawn.level ?? 1) + 8, seed: hashStr(`${name}:boss`) });
+        const species = this.engine.vesperLive && name === 'boss' ? (chapitre(this.engine)?.type ?? 'boss') : 'boss';
+        const boss = this.spawn(species, { x: bx, z: bz }, { level: (spawn.level ?? 1) + 8, seed: hashStr(`${name}:boss`) });
         if (boss) {
           boss.staged = !!frame;
           boss.mbState = 'windup';

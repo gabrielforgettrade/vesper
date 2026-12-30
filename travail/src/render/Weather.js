@@ -1044,6 +1044,13 @@ export class Weather {
     this.snowAmount += (this._snowTarget - this.snowAmount) * Math.min(1, dt * 0.25);
     this._emitSignals(false);
 
+    // Les nappes de brume et les gouttes sont masquées en rendu logiciel.
+    // Maintenir le vent, les signaux météo et le tonnerre à chaque pas.
+    if (this.engine.ecoActive) {
+      this._updateLightning(elapsed);
+      return;
+    }
+
     /* --- framing --- */
     this._updateFocus();
     this._gatherLights();

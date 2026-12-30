@@ -668,6 +668,17 @@ export class Lighting {
     if (!this.enabled) return;
     try {
       const p = resolveLighting(name, cfg ?? {});
+      // Accorder les reflets sur le héros à l'éclairage du sanctuaire.
+      // resolveLighting fournit une copie indépendante pour chaque scène.
+      if (this.engine.vesperLive && name === 'boss') {
+        if (this.engine.vesperChapter === 1) {
+          p.hemi = { sky: 0x426d88, ground: 0x152c3d, intensity: 0.56 };
+          p.rim.color = 0x94edff;
+        } else if (this.engine.vesperChapter === 2) {
+          p.hemi = { sky: 0x446f68, ground: 0x361a25, intensity: 0.54 };
+          p.rim.color = 0x97ffcf;
+        }
+      }
       this.preset = p;
       this._scenarioFrame = this.engine.clock.frame;
 
@@ -813,6 +824,10 @@ export class Lighting {
       this._spawnAutoPracticals();
     }
 
+    // Les matériaux économiques ne lisent ni le volume d'irradiance,
+    // ni les cascades. Les torches restent actives pour les autres effets.
+    if (this.engine.ecoActive) return;
+
     /* periodically adopt materials created by other modules */
     if ((this.engine.clock.frame & 15) === 0) this._scanScene();
 
@@ -825,7 +840,7 @@ export class Lighting {
    * order and a one-frame-stale camera makes cascades and rim lights swim.
    */
   _syncForRender() {
-    if (!this.enabled || !this._syncPending) return;
+    if (!this.enabled || !this._syncPending || this.engine.ecoActive) return;
     this._syncPending = false;
 
     const engine = this.engine;
@@ -1419,6 +1434,9 @@ uniform float nonaRimGain;  // per-material gain
 
   _refreshEnvironment() {
     const engine = this.engine;
+    // Le profil Économie emploie son propre éclairage et n'échantillonne
+    // aucune carte de réflexion. Éviter la conversion PMREM au chargement.
+    if (engine.ecoActive) return;
     const scene = engine.scene;
     const p = this.preset;
 

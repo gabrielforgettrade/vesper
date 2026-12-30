@@ -1,7 +1,8 @@
 import { campaignReady } from '../game/Scenarios.js';
 import { createArchives } from './Archives.js';
 import { openSave, campaignFile, readCampaign } from './Sauvegarde.js';
-import { rarityInfo } from '../game/Items.js';
+import { CHAPITRES, chapitre, etape } from './Chapitres.js';
+import { VESPER_RELICS, rarityInfo } from '../game/Items.js';
 import { renderArsenal } from './Arsenal.js';
 import { GIFTS, giftById, giftBonus } from './Dons.js';
 import { renderVictory } from './Bilan.js';
@@ -115,7 +116,7 @@ export function installVesper(engine, applyScenario) {
     return !temporary && !storage.blocked && canExport();
   }
   function route() {
-    return {zone:engine.scenario.name, kills, won:engine.vesperVictory, blessing:engine.vesperBlessing};
+    return {zone:engine.scenario.name, chapter:engine.vesperChapter, kills, won:engine.vesperVictory, blessing:engine.vesperBlessing};
   }
   function canExport() {
     return !training && !choosing && !changing && !arenaFailed && !rewardFailed &&
@@ -210,11 +211,11 @@ export function installVesper(engine, applyScenario) {
     const rewards = loot?.pendingRewards?.length ?? 0;
     const recovery = rewards ? ' · ' + rewards + (rewards === 1 ? ' relique' : ' reliques') + ' à ramasser avec G' : '';
     if (arena && !won) frameBar();
-    title.textContent = rewardFailed ? 'Butin incomplet' : won ? 'Le serment est tenu' : arena ? 'Le dernier veilleur' : 'Le serment des cendres';
+    title.textContent = rewardFailed ? 'Butin incomplet' : won ? chapitre(engine).zone : arena ? chapitre(engine).titre : 'Le serment des cendres';
     const objective = rewardFailed ? 'Reprise nécessaire'
       : arenaFailed ? 'Passage interrompu · B pour réessayer'
-      : won ? 'Victoire'
-      : arena ? 'Vaincre le Seigneur des cendres' + (gift ? ' · ' + gift.name : '')
+      : won ? (destination() ? 'Victoire · ' + destination().zone + ' accessible' : training ? 'Victoire' : 'Serment accompli')
+      : arena ? 'Vaincre ' + chapitre(engine).cible + (gift ? ' · ' + gift.name : '')
       : kills >= SEUIL ? 'Le sceau est ouvert · B pour entrer'
       : 'Vaincre les sentinelles · ' + kills + ' / ' + SEUIL;
     const r = progress?.refuge;
@@ -224,7 +225,7 @@ export function installVesper(engine, applyScenario) {
     goal.textContent = objective + recovery + (!arena && engine.get('combat')?.assist ? ' · Visée assistée (T)' : '');
     const ring = clocheDisponible();
     passage.hidden = rewardFailed || (!won && !arenaFailed && !ring && (arena || kills < SEUIL));
-    passage.textContent = won ? 'Bilan · B' : arenaFailed ? 'Réessayer · B' : ring ? 'Appeler la garde · B' : 'Choisir le don · B';
+    passage.textContent = won ? (destination() ? 'Continuer · B' : 'Bilan · B') : arenaFailed ? 'Réessayer · B' : ring ? 'Appeler la garde · B' : 'Choisir le don · B';
   }
   function updatePotions() {
     if (!progress) { potionButton.hidden = true; return; }
@@ -318,7 +319,7 @@ export function installVesper(engine, applyScenario) {
       node(panel,'p','Ouverture du passage…');
       await enterZone('boss');
       if (!modulesReady() || engine.scenario?.name !== 'boss' || !progress.syncHero()) throw new Error(unavailable);
-      if (!engine.get('bestiary')?.entities?.some(e=>e.isBoss && !e.dead))
+      if (!bossReady())
         throw new Error('Seigneur des cendres absent de l’arène');
       arenaFailed = false;
       close();
@@ -341,11 +342,70 @@ export function installVesper(engine, applyScenario) {
       if (!arenaFailed) saveNow();
     }
   }
+  function destination() {
+    return !training && engine.vesperVictory ? CHAPITRES[engine.vesperChapter + 1] : null;
+  }
+  function prepareTravel() {
+    const next = destination();
+    if (!next || changing || choosing || rewardFailed || hero?.isDead) return;
+    page(next.zone);
+    node(panel,'p',next.histoire);
+    node(panel,'p',next.conseil,'vv-power');
+    const weapons = VESPER_RELICS.filter(r => r.chapter === engine.vesperChapter + 1);
+    node(panel,'p','Relique de victoire · ' + weapons.map(w => w.name).join(' ou '));
+    node(panel,'p','Ton don, ton équipement et les reliques encore dues te suivent. Tu reçois jusqu’à deux potions. Ramasse ton butin ordinaire avant de partir, il restera ici.');
+    button(panel,'Partir pour ' + (next.type === 'ysilde' ? 'le lac' : 'le jardin'),()=>travel(next),'vv-gold').focus();
+    button(panel,'Retour au bilan',victory);
+  }
+  function bossReady() {
+    const bosses = engine.get('bestiary')?.entities?.filter(e => e.isBoss && !e.dead);
+    return bosses?.length === 1 && bosses[0].species === chapitre(engine).type;
+  }
+  async function travel(next) {
+    if (!next || next !== destination() || changing || choosing || rewardFailed || hero?.isDead ||
+        !modulesReady() || engine.scenario?.name !== 'boss') return;
+    if (canWrite() && !saveNow()) {
+      page('Passage suspendu');
+      node(panel,'p',saveLabel());
+      node(panel,'p','Exporte ta partie dans le menu de pause avant de réessayer.');
+      return;
+    }
+    changing = engine.vesperKeepGear = true;
+    try {
+      page(next.zone);
+      node(panel,'p','Ouverture du passage…');
+      engine.vesperChapter++;
+      engine.vesperVictory = false;
+      await enterZone('boss');
+      if (!modulesReady() || !bossReady() || !progress.syncHero()) throw new Error(unavailable);
+      progress.addPotion(2);
+      selected = null;
+      quest();
+      updatePotions();
+    } catch (err) {
+      console.error('[vesper] Voyage interrompu',err);
+      choosing = true;
+      page('Voyage interrompu');
+      node(panel,'p','Le dernier point de reprise est intact. Recharge la page pour le retrouver.');
+      button(panel,'Recharger',()=>location.reload(),'vv-gold');
+      return;
+    } finally {
+      changing = engine.vesperKeepGear = false;
+      pause();
+    }
+    saveNow();
+    page(next.zone);
+    node(panel,'p',next.conseil);
+    node(panel,'p','Espace pour esquiver · H pour boire une potion · T pour suivre le boss');
+    node(panel,'small',saveLabel());
+    button(panel,'Affronter ' + next.boss,close,'vv-gold').focus();
+  }
+
   function victory() {
     flush();
     page('Bilan du serment');
     renderVictory({
-      panel, engine, loot, node, button, close, status:saveLabel(),
+      panel, engine, loot, node, button, close, status:saveLabel(), next:destination(), prepareTravel,
       inspect:item => { selected = item; inventory(); },
     });
   }
@@ -383,6 +443,7 @@ export function installVesper(engine, applyScenario) {
     node(panel,'p','Retour au dernier seuil…');
     engine.vesperKeepGear = true;
     engine.vesperVictory = saved.won;
+    engine.vesperChapter = saved.chapter;
     try {
       if (!modulesReady()) throw new Error(unavailable);
       engine.vesperBlessing = saved.blessing;
@@ -397,7 +458,7 @@ export function installVesper(engine, applyScenario) {
         throw new Error('Aucune sentinelle dans la crypte');
       const activeBoss = bestiary.entities.some(e => e.isBoss && !e.dead);
       if ((saved.won && bestiary.entities.some(e => !e.dead)) ||
-          activeBoss !== (saved.zone === 'boss' && !saved.won))
+          activeBoss !== (saved.zone === 'boss' && !saved.won) || (activeBoss && !bossReady()))
         throw new Error('État de l’arène incohérent');
       loot.restoreRewards(saved.counters);
       if (!progress.syncHero()) throw new Error('Personnage non synchronisé');
@@ -440,7 +501,7 @@ export function installVesper(engine, applyScenario) {
   function chooseRun() {
     const saved = storage.saved;
     page('Le serment des cendres');
-    const stage = saved.won ? 'Victoire' : saved.zone === 'boss' ? 'Seigneur des cendres' : saved.character.refuge.cible ? 'Ossuaire des échos' : 'Crypte';
+    const stage = etape(saved);
     const summary = node(panel,'section',null,'vv-save');
     node(summary,'h3',stage + ' · Niveau ' + saved.character.level);
     const weapon = saved.character.equipped.weapon;
@@ -451,10 +512,10 @@ export function installVesper(engine, applyScenario) {
     if (voie) node(summary,'p',voie.name + ' · ' + voie.text);
     if (weapon) node(summary,'p',itemName(weapon) + ' · ' + RANK[weapon.rarity]).style.color = rarityInfo(weapon.rarity).text;
     if (gift) node(summary,'p',gift.name + ' · ' + giftBonus(gift));
-    if (remaining) node(summary,'p',remaining === 1 ? 'Une relique à récupérer' : 'Deux reliques à récupérer','vv-power');
+    if (remaining) node(summary,'p',remaining === 1 ? 'Une relique à récupérer' : remaining + ' reliques à récupérer','vv-power');
     node(summary,'small',saveLabel());
     node(panel,'p',saved.won
-      ? 'Retrouve ton équipement et les reliques encore dues dans l’arène libérée. B ouvre le bilan.'
+      ? (CHAPITRES[saved.chapter + 1] ? 'Appuie sur B dans l’arène pour continuer vers la zone suivante · ' + CHAPITRES[saved.chapter + 1].zone : 'Serment accompli. B ouvre le bilan des trois victoires.')
       : 'Tu reprendras à l’entrée de la zone. Les combats recommencent. Ton sac, ton équipement et les reliques encore dues sont conservés.');
     const resume = button(panel,'Continuer',()=>continueRun(),'vv-gold');
     resume.disabled = !modulesReady();
@@ -501,7 +562,7 @@ export function installVesper(engine, applyScenario) {
       try {
         const saved = await readCampaign(file);
         if (!panel.open || !files.isConnected || changing || !modulesReady()) return;
-        const where = saved.won ? 'Victoire' : saved.zone === 'boss' ? 'Arène' : 'Crypte';
+        const where = etape(saved);
         const prompt = where + ' · Niveau ' + saved.character.level +
           '. Quitter la partie en cours et ouvrir ce fichier en mode temporaire ? La sauvegarde locale restera intacte. Exporte ta progression avant de quitter la copie.';
         if (!window.confirm(prompt)) return;
@@ -516,7 +577,7 @@ export function installVesper(engine, applyScenario) {
       }
     });
     files.append(info);
-    if (temporary) show('Partie temporaire. Exporte-la avant de quitter.');
+    if (temporary) show('Partie temporaire. Exporte-la ou adopte-la dans le menu de pause avant de quitter.');
   }
 
   function help() {
@@ -530,7 +591,7 @@ export function installVesper(engine, applyScenario) {
       ['Clic gauche', 'Marcher au sol ou frapper une cible. Maintenir pour enchaîner.'],
       ['X', 'Maintenir pour frapper au contact. Le héros vise un ennemi proche.'],
       ['T', 'Dans la crypte, activer la visée assistée. En arène, suivre le boss. Une rotation manuelle libère le suivi.'],
-      ['B', 'Après deux victoires, appeler la garde. À six, choisir le don et entrer dans l’arène.'],
+      ['B', 'Après deux victoires, appeler la garde. À six, choisir le don. Après chaque boss, ouvrir le bilan pour continuer.'],
       ['C', 'Alterner entre troisième personne et vue isométrique.'],
       ['← → / bouton central', 'Tourner en troisième personne. Faire défiler la molette pour zoomer.'],
       ['Page haut / bas', 'Régler la hauteur de vue en troisième personne.'],
@@ -559,6 +620,15 @@ export function installVesper(engine, applyScenario) {
     const checkpoint = node(panel,'section',null,'vv-save');
     const status = node(checkpoint,'p',saveLabel());
     status.setAttribute('role','status');
+    if (temporary && !storage.blocked && canExport()) button(checkpoint,'Adopter cette partie',()=>{
+      if (!window.confirm('Activer la sauvegarde automatique de cette partie et remplacer le point de reprise R6 éventuel ? Les anciennes versions restent intactes.')) return;
+      temporary = false;
+      if (!saveNow()) {
+        temporary = true;
+        saveNotice();
+        status.textContent = storage.message || 'Impossible de sauvegarder. Exporte la copie avant de quitter.';
+      } else help();
+    });
     if (canWrite()) button(checkpoint,'Sauvegarder maintenant',()=>{
       saveNow();
       status.textContent = saveLabel();
