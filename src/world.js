@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {asset} from './assets.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {floorY, zones, pillars, braziers} from './terrain.js'
+import {floorY, zones, pillars, braziers, crypt} from './terrain.js'
+import {createCryptLighting} from './lighting.js'
 
 const {PI, sin, cos, abs, max, min}=Math, tau=2*PI, vec=(...a)=>new T.Vector3(...a)
 function canvasTexture(w,h,draw) {
@@ -20,11 +21,81 @@ export function haloTexture(){
   })
 }
 
+// La caméra libre connaît déjà les piliers. Raccourcir aussi sa perche
+// quand un mur de la crypte s'interpose entre elle et les épaules du héros.
+function cryptCamera(){
+  const {entry,start,end,z,passage,half}=crypt
+  const walls=[],ray=new T.Ray(),hit=vec()
+  function wall(x1,x2,z1,z2){
+    walls.push(new T.Box3(vec(x1,-1,z+z1),vec(x2,12,z+z2)))
+  }
+  wall(end,end+1,-half,half)
+  wall(entry,start,passage,half)
+  wall(entry,start,-half,-passage)
+  wall(start,end+1,half,half+1)
+  wall(start,end+1,-half-1,-half)
+  return (camera,p)=>{
+    const eye=camera.position
+    if(max(eye.x,p.x)<entry-.4)return
+    ray.origin.set(p.x,p.y+1.17,p.z)
+    ray.direction.subVectors(eye,ray.origin).normalize()
+    let distance=ray.origin.distanceTo(eye)
+    for(const box of walls){
+      if(ray.intersectBox(box,hit))distance=min(distance,ray.origin.distanceTo(hit)-.28)
+    }
+    const height=eye.y
+    ray.at(distance,eye)
+    const d=Math.hypot(eye.x-p.x,eye.z-p.z)
+    // Les nervures de la voûte descendent vers les piédroits.
+    const ceiling=eye.x<entry-.4 || eye.x>start+.4 ? 7.1 : 5.1-abs(eye.z-z)
+    eye.y=min(max(3,ceiling),max(height,p.y+4.1-d))
+    camera.rotation.x=-Math.atan2(eye.y-ray.origin.y,d)+.113
+    camera.updateMatrixWorld()
+  }
+}
+
+// Rose des Veilleurs, reprise dans le dallage et le vitrail du mur oriental.
+function roseWindow(){
+  return canvasTexture(512,512,c=>{
+    c.translate(256,256)
+    const glass=c.createRadialGradient(0,0,8,0,0,247)
+    glass.addColorStop(0,'#eeffff');glass.addColorStop(.36,'#63d6ff')
+    glass.addColorStop(.76,'#2363a9');glass.addColorStop(1,'#142244')
+    c.fillStyle=glass;c.fillRect(-256,-256,512,512)
+    function ring(r,w,color){
+      c.lineWidth=w;c.strokeStyle=color
+      c.beginPath();c.arc(0,0,r,0,tau);c.stroke()
+    }
+    for(let i=0;i<16;i++){
+      c.rotate(PI/8)
+      c.strokeStyle='#10162c';c.lineWidth=7
+      c.beginPath();c.moveTo(0,55)
+      c.quadraticCurveTo(-73,151,0,206)
+      c.quadraticCurveTo(73,151,0,55);c.stroke()
+      c.fillStyle=i%2?'#8de9ff':'#ffe197'
+      c.beginPath();c.arc(0,222,10,0,tau);c.fill()
+      c.beginPath();c.moveTo(0,116);c.lineTo(-14,151);c.lineTo(0,179);c.lineTo(14,151);c.closePath();c.fill()
+    }
+    for(const r of [54,98,205,241]){
+      ring(r,13,'#121a2e');ring(r,3,'#ffd794')
+    }
+    c.beginPath()
+    for(let i=0;i<8;i++){
+      const r=i%2?32:189
+      c.lineTo(r*cos(i*PI/4),r*sin(i*PI/4))
+    }
+    c.closePath();c.strokeStyle='#15213d';c.lineWidth=12;c.stroke()
+    c.fillStyle='#fff5ca';c.fill()
+  })
+}
+
 export function createWorld(scene,loader) {
   let seed=239441
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const range=(a,b)=>a+(b-a)*rand()
   const glow=haloTexture()
+  const adjustCamera=cryptCamera()
+  const lightCrypt=createCryptLighting(scene)
   const skyTex=loader.load(asset('/vallee.png'))
   skyTex.colorSpace=T.SRGBColorSpace
   // Projection cylindrique au centre, prolongée par les montagnes latérales.
@@ -125,7 +196,9 @@ export function createWorld(scene,loader) {
   }
   function parapet(x,z,count,dx,dz){
     for(let i=0;i<count;i++){
-      const X=x+dx*i,Z=z+dz*i,f=floorY(Z),w=dx?.95:.72,d=dz?.95:.72
+      const X=x+dx*i,Z=z+dz*i,w=dx?.95:.72,d=dz?.95:.72
+      // Conserver la graine du reste du décor en abaissant ces assises sous le seuil.
+      const f=X>crypt.entry-.1 && abs(Z-crypt.z)<crypt.half ? -3 : floorY(Z)
       const h=rand()<.11?range(.27,.65):.92
       block(X,f+h/2-.25,Z,w+.06,h+.35,d+.06,stone)
       block(X,f+h-.02,Z,w+.17,.19,d+.17,slate,[range(-.05,.05),0,0])
@@ -158,23 +231,125 @@ export function createWorld(scene,loader) {
       }
     }
   }
+  function buildCrypt(){
+    const {entry,start,end,z,half,passage}=crypt
+    const middle=(start+end)/2, span=end-start, bronze=0xdba957
+    const light=new T.MeshBasicMaterial({vertexColors:true})
+    const sides=[-1,1]
+    // Sol d'un seul tenant avec la cour. Sa dalle dépasse déjà de 17,5 cm.
+    const join=entry+.175
+    block((start+join)/2,-.35,z,start-join,.7,2*passage,floor,null,0xa0b3cb)
+    block(middle,-.35,z,span,.7,2*half,floor,null,0xa6b7c8)
+    block((end+entry)/2,-5,z,end-entry,9.4,2*half,stone)
+    for(const s of sides){
+      const track=z+s*(passage-.82)
+      block(entry+.5,.003,track,9,.012,.28,slate)
+      block(entry+.5,.011,track,9,.012,.052,iron,null,bronze)
+      for(let i=-3;i<=4;i++)
+        block(entry+i,.012,track,.15,.012,.15,iron,[0,PI/4,0],bronze)
+    }
+    shaft(middle,0,z,2.22,2.22,.011,slate,0x526277,48)
+    for(const r of [2.12,1.96,1.07])
+      add(new T.RingGeometry(r-.046,r,64),iron,middle,.015,z,1,1,1,bronze,[-PI/2,0,0])
+    for(let i=0;i<8;i++){
+      const a=i*PI/4, l=i%2?1:1.85
+      add(new T.ConeGeometry(.31,l,4),iron,middle+l/2*cos(a),.016,z+l/2*sin(a),1,1,.032,bronze,[-PI/2,0,-a-PI/2])
+    }
+
+    // Profil de l'ogive dans le plan (z,y). Les claveaux suivent exactement
+    // l'intrados du passage, du premier piédroit à la clef.
+    function masonry(x,depth,points,mat,color){
+      const shape=new T.Shape(points.map(([u,v])=>new T.Vector2(u,v)))
+      const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false})
+      add(g,mat,x+depth/2,0,z,1,1,1,color,[0,-PI/2,0],3)
+    }
+    function curve(s,t,pad=0){
+      return [s*(passage+pad)*(1-t*t),2.7+t*(2.64+pad)]
+    }
+    const vault=[[-passage,6.45],[passage,6.45]]
+    for(let i=0;i<=20;i++)vault.push(curve(i<10?1:-1,1-abs(i-10)/10))
+    masonry((entry+start)/2,start-entry,vault,stone,0xb6bfcd)
+    for(const s of sides){
+      const jamb=z+s*(passage+.38)
+      block((entry+start)/2,3,z+s*(half+passage)/2,start-entry,6.9,half-passage,stone)
+      for(const x of [entry,start]){
+        block(x,1.43,jamb,.46,2.86,.75,slate)
+        for(const y of [.22,.48,2.5,2.72])block(x,y,jamb,.68,.17,.92,slate)
+        shaft(x,0,jamb,.29,.31,2.65,slate)
+        for(const y of [.6,2.39,2.8])shaft(x,y,jamb,.35,.35,.065,iron,bronze)
+        for(let i=0;i<10;i++){
+          const a=i/10,b=a+.099
+          for(const [inner,outer,d,mat,col] of [
+            [0,.48,.47,slate,0xe9dbbf],[.48,.55,.56,iron,bronze],[.55,.76,.36,slate,0x909aa5]
+          ])masonry(x,d,[curve(s,a,inner),curve(s,b,inner),curve(s,b,outer),curve(s,a,outer)],mat,col)
+        }
+      }
+      // Contreforts à l'extérieur et niches funéraires dans les murs latéraux.
+      const corner=z+s*(half-.6)
+      block(entry+.23,3.32,corner,.94,6.7,1.22,stone)
+      for(const h of [.24,3.12,5.8,6.56])block(entry+.2,h,corner,1.14,.23,1.44)
+      spire(entry+.22,6.6,corner,.86)
+      const wall=z+s*half
+      block(middle,4,wall+s*.76,span,8.6,.65,stone)
+      for(let i=0;i<4;i++){
+        const x=start+span*(i+.5)/4
+        block(x-span/8,3.6,wall+s*.2,.24,7.6,.5,slate)
+        for(const y of [.25,1.56,2.87,4.18]){
+          block(x,y,wall+s*.2,span/4,.17,.54,slate)
+          // Sarcophages encastrés, couvercles biseautés et ferrures.
+          block(x,y+.38,wall+s*.25,2.13,.52,.46,stone,null,0xd4c9b4)
+          block(x,y+.69,wall+s*.25,2.24,.15,.55,slate)
+          for(const k of sides)block(x+k*.78,y+.41,wall,.085,.61,.09,iron,null,bronze)
+          block(x,y+.4,wall,.36,.36,.09,iron,[0,0,PI/4],bronze)
+        }
+      }
+      block(middle,6.3,wall+s*.2,span,2.67,.5,stone)
+    }
+    block(entry+.14,6.43,z,.77,.23,half*2+.25,slate)
+    for(const {x,z:side} of pillars)if(x>start && side>z){
+      const r=side-z
+      for(let i=0;i<18;i++){
+        const a=PI*(i+.5)/18
+        block(x,5.56+2.14*sin(a),z+r*cos(a),.9,.52,.7,slate,[Math.atan2(2.14*cos(a),r*sin(a)),0,0])
+      }
+    }
+    block(middle,8.05,z,span+1,.6,2*half+1,stone)
+    block(start-.4,7.18,z,.8,1.48,2*half,stone)
+    block(end+.5,4,z,1,8.6,2*half+2,stone)
+    for(const [r,w,mat,col] of [[1.91,.15,slate,0xa5b6c4],[1.74,.047,iron,bronze],[2.1,.045,iron,bronze]])
+      add(new T.TorusGeometry(r,w,8,48),mat,end-.05,3.2,z,1,1,1,col,[0,-PI/2,0])
+    const window=new T.Mesh(new T.CircleGeometry(1.73,64),new T.MeshBasicMaterial({map:roseWindow()}))
+    window.rotation.y=-PI/2;window.position.set(end-.04,3.2,z);scene.add(window)
+    for(const s of sides){
+      for(let i=0;i<7;i++){
+        const x=end-.15,h=range(.1,.33),Z=z+s*(.54+.21*i)
+        shaft(x,1,Z,.052,.057,h,plain,0xffde99)
+        shaft(x,1+h,Z,0,.038,.12,light,0xffcf76)
+      }
+    }
+    block(end-.1,.48,z,.31,1,4,slate)
+  }
   for(const s of [-1,1]){
     parapet(s*4.82,8.9,18,0,1);parapet(s*11.94,-9,18,0,1)
     parapet(s*5.2,8.65,7,s,0);parapet(s*5.2,-9.58,7,s,0)
     parapet(s*4.82,-15,6,0,1);parapet(s*10.94,-33.5,18,0,1)
     parapet(s*.5,-34.1,11,s,0)
     for(const z of [-31,-25,-18,-8,0,7,13,22]){
-      const x=s*(zoneWidth(z)+range(.6,3)),h=range(3,7)
+      let x=s*(zoneWidth(z)+range(.6,3))
+      if(s>0 && abs(z-crypt.z)<crypt.half+3)x+=crypt.end-crypt.entry+4
+      const h=range(3,7)
       tree(x+s*(z>14?3.2:1),floorY(z)-1,z,h)
       for(let i=0;i<4;i++)rock(x+range(-1,1),floorY(z)-1,z+range(-2,2),range(.5,2),range(.7,3),range(.4,2))
     }
     for(let i=0;i<25;i++){
-      const z=range(-51,42),x=s*range(18,39)
+      const z=range(-51,42)
+      let x=s*range(18,39)
+      if(s>0 && abs(z-crypt.z)<crypt.half+11)x=max(x,crypt.end+11)
       rock(x,-7,z,range(5,10),range(5,18),range(6,9),0x292d33)
       if(i%3===0)spire(x,-1,z,range(1,4))
     }
     for(const z of [23,17.2,11.4,5.6,-.2,-6,-11.8,-17.6,-23.4,-29.2]){
-      const x=s*(zoneWidth(z)+3)
+      const x=s>0 && abs(z-crypt.z)<crypt.half+1 ? crypt.end+2 : s*(zoneWidth(z)+3)
       block(x,floorY(z)-4,z,1.8,11,1.8,stone)
       if(rand()<.55&&z<10)spire(x,floorY(z)+1.4,z,range(.65,1.85))
     }
@@ -195,7 +370,7 @@ export function createWorld(scene,loader) {
       shaft(x+a*.49,y+h+.25,z+b*.49,.23,.19,.35)
     }
     for(const [yy,w,t] of [[1,1.4,.31],[1.28,1.27,.12],[h+.68,1.46,.22],[h+.95,1.63,.31]])block(x,y+yy,z,w,t,w)
-    if(!high&&z!==10.2)spire(x,y+h+1.08,z,z>0?.33:.49)
+    if(!high&&z!==10.2&&x<crypt.entry)spire(x,y+h+1.08,z,z>0?.33:.49)
   }
   arch(0,0,18.7,4.12,7.7)
   arch(0,2.1,-33.8,3.6,4.3)
@@ -226,7 +401,7 @@ export function createWorld(scene,loader) {
   const flagMat=new T.MeshStandardMaterial({map:banner,side:T.DoubleSide,alphaTest:.42,roughness:.89})
   const flags=[]
   for(const {x,z} of pillars) {
-    if(z===10.2||z===-10.6)continue
+    if(z===10.2||z===-10.6||x>crypt.entry)continue
     const y=floorY(z)
     const length=z===18.7?3.4:3.9
     const top=y+(z===18.7?5.83:5.13)
@@ -307,6 +482,7 @@ export function createWorld(scene,loader) {
   }
   scatter.setAttribute('position',new T.Float32BufferAttribute(grass,3));scatter.computeVertexNormals()
   scene.add(new T.Mesh(scatter,new T.MeshLambertMaterial({color:0x3c3629,side:T.DoubleSide})))
+  buildCrypt()
   for (const [mat,geos] of batches){
     const mesh=new T.Mesh(mergeGeometries(geos),mat)
     mesh.receiveShadow=true
@@ -390,6 +566,8 @@ export function createWorld(scene,loader) {
   let t=0
   return {update(dt,camera,p,open,player){
     t+=dt
+    adjustCamera(camera,p)
+    lightCrypt(t,p)
     for(const {cloud,sign,phase} of mists) {
       const d=camera.position.distanceTo(cloud.position)
       cloud.position.x=sign*6+sin(.23*t+phase)*3.3
@@ -406,8 +584,9 @@ export function createWorld(scene,loader) {
     sky.position.copy(camera.position)
     seal.visible=!open
     sealMat.opacity=.36+.09*sin(t*3)
-    moon.position.set(-16,22,p.z-16)
-    moon.target.position.z=p.z
+    const focusX=max(0,p.x-crypt.entry)
+    moon.position.set(focusX-16,22,p.z-16)
+    moon.target.position.set(focusX,0,p.z)
     flameMat.uniforms.t.value=t
     for (const f of torches){
       f.dist=(f.x-p.x)**2+(f.z-p.z)**2

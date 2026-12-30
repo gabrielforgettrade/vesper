@@ -1,8 +1,9 @@
-import { zones, pillars } from './terrain.js'
+import { zones, pillars, crypt } from './terrain.js'
 
 const { PI, cos, sin, hypot, min, max } = Math
 const tau = PI*2
-const scale = 160/18
+const radius = 18
+const scale = 160/radius
 const parchmentScale = 12
 let plan
 
@@ -30,7 +31,9 @@ function disk(c,x,y,r,color) {
 // La carte fixe est gravée une fois. Les limites suivent celles des collisions.
 function parchment() {
   const sheet=document.createElement('canvas')
-  sheet.width=64*parchmentScale
+  const {entry,start,end,z:center,passage,half}=crypt
+  const width=2*(end+radius)
+  sheet.width=width*parchmentScale
   sheet.height=104*parchmentScale
   const c=sheet.getContext('2d')
   let seed=341
@@ -38,11 +41,11 @@ function parchment() {
   c.translate(sheet.width/2,sheet.height/2)
   c.scale(parchmentScale,parchmentScale)
   c.fillStyle='#191b1bf1'
-  c.fillRect(-32,-52,64,104)
+  c.fillRect(-width/2,-52,width,104)
 
   // Terrain extérieur et hachures des pentes.
   for (const side of [-1,1]) {
-    for (let i=0;i<20;i++) {
+    for (let i=0;11+i*.91<width/2+2;i++) {
       c.beginPath()
       for (let z=-50;z<=50;z+=.5) {
         const w=11+i*.91+cos(.43*z+i*.12)*1.46+sin(.78*z-i*.17)*.73
@@ -60,22 +63,45 @@ function parchment() {
       }
     }
   }
-  const edge=zones.flatMap(({w,hi,lo})=>[[w,hi],[w,lo]])
-  const perimeter=[...edge,...edge.map(([x,y])=>[-x,y]).reverse()]
+  // Un tracé continu laisse les deux extrémités du passage ouvertes.
+  const east=[],west=[]
+  for (const {w,hi,lo} of zones) {
+    west.push([-w,hi],[-w,lo])
+    east.push([w,hi])
+    if (lo<=center && center<hi) {
+      east.push(
+        [entry,center+passage],[start,center+passage],
+        [start,center+half],[end,center+half],
+        [end,center-half],[start,center-half],
+        [start,center-passage],[entry,center-passage]
+      )
+    }
+    east.push([w,lo])
+  }
+  const perimeter=[...east,...west.reverse()]
   polygon(c,perimeter,'#514c3ff0')
   c.save()
   c.clip()
   // Refends des cours pavées et tracé central du pont.
   c.fillStyle='#91846937'
   c.fillRect(-3,-34,6,60)
+  c.fillStyle='#344952b0'
+  c.fillRect(start,center-half,end-start,2*half)
+  c.fillStyle='#c1a67345'
+  c.fillRect(entry,center-passage,start-entry,2*passage)
   for (let z=-34;z<26;z+=1.55) {
     c.beginPath()
-    for (let x=-12;x<=13;x+=1.3) c.lineTo(x,z+.13*rand())
-    for (let x=-12+2*rand();x<12;x+=2+rand()) {
+    for (let x=-12;x<=end+1.3;x+=1.3) c.lineTo(x,z+.13*rand())
+    for (let x=-12+2*rand();x<end;x+=2+rand()) {
       c.moveTo(x,z)
       c.lineTo(x+rand()*.37,z+1.55)
     }
     stroke(c,'#1c1a1682',.09)
+  }
+  for (const side of [-1,1]) {
+    const z=center+side*(passage-.82)
+    c.beginPath(); c.moveTo(entry,z); c.lineTo(start,z)
+    stroke(c,'#e8d4aca0',.2)
   }
   for (const x of [-3,3]) {
     c.beginPath(); c.moveTo(x,26); c.lineTo(x,-34)
@@ -87,6 +113,11 @@ function parchment() {
     c.beginPath(); c.moveTo(-stairs.w,z); c.lineTo(stairs.w,z)
     stroke(c,'#ece1bd7f',.135)
   }
+  // Médaillon du dallage, en retrait des marqueurs de combat.
+  c.translate((start+end)/2,center)
+  disk(c,0,0,2.12,'#283536')
+  stroke(c,'#b49b70',.22)
+  polygon(c,[[0,-1.8],[.42,-.42],[1.8,0],[.42,.42],[0,1.8],[-.42,.42],[-1.8,0],[-.42,-.42]],'#b49b70')
   c.restore()
   polygon(c,perimeter,'transparent')
   stroke(c,'#110e0ddd',1.31)
@@ -103,9 +134,9 @@ function parchment() {
     c.strokeRect(x-r,z-r,r*2,r*2)
     disk(c,x,z,r*.46,'#baab91')
   }
-  for (let i=0;i<24000;i++) {
+  for (let i=0;i<375*width;i++) {
     c.fillStyle=i%3 ? '#e4c89814':'#100b0a52'
-    c.fillRect(64*rand()-32,104*rand()-52,.1+.35*rand(),.08+.16*rand())
+    c.fillRect(width*(rand()-.5),104*rand()-52,.1+.35*rand(),.08+.16*rand())
   }
   return sheet
 }
