@@ -182,6 +182,41 @@ function visuals(scene){
     }
   }
 }
+// Observer les intervalles réels du rendu, indépendamment du pas de simulation.
+// Un pic isolé (compilation de shader, reprise) ne doit pas réduire la définition.
+function adaptiveResolution(){
+  let level=0, previous, count=0, slow=0, fast=0
+  return {
+    reset(){
+      level=count=slow=fast=0
+      previous=undefined
+    },
+    sample(active){
+      const now=performance.now(),elapsed=now-previous
+      previous=active?now:undefined
+      if(!active||!Number.isFinite(elapsed)){
+        count=slow=fast=0
+        return false
+      }
+      if(elapsed>25)slow++
+      // Baisser si 12 images sur 16 dépassent 25 ms, remonter plus prudemment.
+      fast=elapsed<=19?fast+1:0
+      if(++count<16)return false
+      const before=level
+      if(slow>=12)level=min(2,level+1)
+      else if(fast>=64){level=max(0,level-1);fast=0}
+      count=slow=0
+      return before!==level
+    },
+    ratio(width,height,quality){
+      const base=min([.68,1,1.5][quality],devicePixelRatio,
+        Math.sqrt([580000,1430000,3600000][quality]/width/height))
+      // Deux paliers de 10 %, sans dégrader les petits écrans déjà sous 320 px.
+      const floor=min(base,320/min(width,height))
+      return max(floor,base*(1-level*.1))
+    }
+  }
+}
 async function start(){
   const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
   renderer.shadowMap.type=T.PCFShadowMap
@@ -198,27 +233,38 @@ async function start(){
   const data=await catalogPromise
   let hud
   const game=createGame(data,fx,sound,(...a)=>hud?.notify(...a))
+  const resolution=adaptiveResolution()
+  let dirty=true,quality=settings.quality
   function resize(){
-    const {quality}=settings
-    const scale=min([.68,1,1.5][quality],devicePixelRatio,Math.sqrt([580000,1430000,3600000][quality]/innerWidth/innerHeight))
-    renderer.setPixelRatio(scale)
-    renderer.setSize(innerWidth,innerHeight,false)
+    const w=max(1,innerWidth),h=max(1,innerHeight)
+    const scale=resolution.ratio(w,h,quality)
+    if(canvas.width!==Math.floor(w*scale)||canvas.height!==Math.floor(h*scale)){
+      renderer.setDrawingBufferSize(w,h,scale)
+    }
     renderer.shadowMap.enabled=quality!==0
     pipeline.resize(quality)
-    cam.aspect=innerWidth/innerHeight
+    cam.aspect=w/h
     cam.fov=cam.aspect<1?Math.min(76,52+(1-cam.aspect)*43):52
     cam.updateProjectionMatrix()
+    dirty=true
+  }
+  function applySettings(){
     try{localStorage.setItem(settingKey,JSON.stringify(settings))}catch{}
+    if(quality===settings.quality)return
+    quality=settings.quality
+    resolution.reset()
+    resize()
   }
   resize()
   await loaded
-  hud=createHud(game,data,input,settings,resize,clear)
+  hud=createHud(game,data,input,settings,applySettings,clear)
   bind(game,hud)
-  let dirty=true,last=performance.now()
-  window.addEventListener('resize',()=>{resize();dirty=true})
+  let last=performance.now()
+  window.addEventListener('resize',()=>{resolution.reset();resize()})
   function frame(now) {
     requestAnimationFrame(frame)
     const dt=min(.1,max(0,(now-last)*.001));last=now
+    if(resolution.sample(!hud.paused&&!document.hidden&&!dirty))resize()
     if(hud.paused&&!dirty)return
     if(!game.time) {lift=0;lastRange=zoom}
     dirty=false
@@ -233,7 +279,7 @@ async function start(){
     renderModels(game,dt)
     world.update(dt,cam,game.player.pos,game.open,game.player)
     fx.update(dt)
-    pipeline.render(scene,cam,settings.quality)
+    pipeline.render(scene,cam,quality)
     hud.draw(cam)
     if(document.getElementById('boot'))document.getElementById('boot').remove()
   }
