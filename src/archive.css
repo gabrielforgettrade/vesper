@@ -1,0 +1,209 @@
+.vesper-archive {
+  --va-gold: #edc780;
+  --va-rule: #806a4680;
+  --va-muted: #b7b4a7;
+  height: min(640px, 88dvh - 62px);
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  color: #efe6d0;
+  font: 400 18px/1.25 'Alegreya Sans', sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.vesper-archive [hidden] { display: none !important }
+.vesper-archive * { box-sizing: border-box }
+.vesper-archive svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; flex-shrink: 0 }
+.vesper-archive button {
+  appearance: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  width: auto;
+  background: transparent;
+  font: 600 15px Cinzel, serif;
+  color: var(--va-muted);
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.vesper-archive button:hover { color: #fff1c4; background: #f8cf8f0d }
+.vesper-archive :focus-visible { outline: 1px solid var(--va-gold); outline-offset: -2px }
+
+.vesper-archive header { position: relative; flex-shrink: 0; padding: 0 30px 16px; text-align: center }
+.vesper-archive h2 {
+  margin: 0;
+  font: 600 clamp(20px, 3.1vw, 28px)/1.2 Cinzel, serif;
+  color: #ffe6ae;
+  letter-spacing: .06em;
+  text-shadow: 0 2px 12px #100b01;
+}
+.vesper-archive h2::before, .vesper-archive h2::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: min(8vw, 82px);
+  height: 8px;
+  margin-inline: 14px;
+  background: linear-gradient(90deg, transparent, #cdac75);
+  clip-path: polygon(0 45%, 86% 43%, 93% 0, 100% 50%, 93% 100%, 86% 57%, 0 55%);
+}
+.vesper-archive h2::after { transform: rotate(180deg) }
+.vesper-archive .va-close {
+  position: absolute;
+  top: -5px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--va-gold);
+}
+
+.vesper-archive .va-catalogue, .vesper-archive [role="tabpanel"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.vesper-archive [role="tablist"] {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid var(--va-rule);
+}
+.vesper-archive [role="tab"] { position: relative; padding: 11px 0 }
+.vesper-archive [role="tab"] span { margin-left: 4px; font: 400 16px 'Alegreya Sans', sans-serif }
+.vesper-archive [aria-selected="true"] {
+  color: #ffdd99;
+  background: linear-gradient(transparent, #cc954525);
+  box-shadow: 0 1px var(--va-gold);
+}
+.vesper-archive [aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 4px);
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1px solid #27211b;
+  background: var(--va-gold);
+  box-sizing: border-box;
+}
+
+.vesper-archive .va-filter { display: flex; align-items: center; margin-top: 18px; gap: 18px }
+.vesper-archive label { display: flex; align-items: center; gap: 8px }
+.vesper-archive .va-search {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--va-rule);
+  background: #0004;
+  padding: 0 10px;
+  color: #c9aa73;
+}
+.vesper-archive .va-search:focus-within { border-color: var(--va-gold) }
+.vesper-archive input { color-scheme: dark; accent-color: var(--va-gold) }
+.vesper-archive .va-search input {
+  background: transparent;
+  border: none;
+  min-width: 0;
+  width: 100%;
+  height: 38px;
+  outline: none;
+  color: #f9edd9;
+  font: inherit;
+  user-select: text;
+}
+.vesper-archive input::placeholder { color: #aaa99f }
+.vesper-archive .va-only { flex: none; cursor: pointer; min-height: 38px }
+.vesper-archive .va-only input { width: 16px; height: 16px; margin: 0; cursor: pointer }
+.vesper-archive p { margin: 10px 0 12px; color: var(--va-muted); font: 400 16px/1.25 'Alegreya Sans', sans-serif }
+.vesper-archive em { font-style: normal; color: var(--va-gold) }
+.vesper-archive p em { margin-left: 12px }
+
+.vesper-archive .va-scroll, .vesper-archive .va-credits {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: #9b8053 #080e1390;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.vesper-archive table { width: 100%; border-spacing: 0; table-layout: fixed; text-align: left; font: inherit }
+.vesper-archive th {
+  position: sticky;
+  top: 0;
+  padding: 7px 8px;
+  background: #222628;
+  color: #e2c994;
+  font: 600 12px/1.2 Cinzel, serif;
+  letter-spacing: .05em;
+  text-align: left;
+}
+.vesper-archive td { padding: 7px 8px; border-bottom: 1px solid #aa916125; overflow-wrap: anywhere }
+.vesper-archive td em { display: block; font-size: .9em }
+.vesper-archive td em::before { content: '✦ '; font-size: .8em }
+.vesper-archive td + td { color: #c3c3bc }
+.vesper-archive th:last-child, .vesper-archive td:last-child { text-align: right; width: 56px }
+.vesper-archive tr:hover { background: #a4926112 }
+.vesper-archive .va-empty { padding: 18px 0; text-align: center; color: var(--va-muted) }
+
+.vesper-archive footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--va-rule);
+  color: var(--va-muted);
+  font-size: 16px;
+}
+.vesper-archive .va-toggle {
+  margin-left: auto;
+  padding: 8px 16px;
+  color: var(--va-gold);
+  border: 1px solid var(--va-rule);
+  font-size: 14px;
+}
+.vesper-archive .va-credits { border-top: 1px solid var(--va-rule); padding: 6px 10px 20px; overflow-wrap: anywhere; user-select: text }
+.vesper-archive .va-credits h3 { font: 600 19px Cinzel, serif; margin: 1em 0 .5em }
+.vesper-archive .va-credits p { font-size: 18px; margin: 1em 0 }
+.vesper-archive blockquote { margin: 20px 0; padding: 0 15px; line-height: 1.4; border-left: 1px solid var(--va-gold) }
+.vesper-archive a { color: var(--va-gold); text-underline-offset: 3px }
+
+@media (max-width: 620px) {
+  .vesper-archive { font-size: 16px; margin-inline: -12px }
+  .vesper-archive h2 { font-size: clamp(16px, 4.4vw, 21px); letter-spacing: .025em }
+  .vesper-archive h2::before, .vesper-archive h2::after { display: none }
+  .vesper-archive .va-close { top: -10px }
+  .vesper-archive [role="tab"] { font-size: clamp(12px, 3.2vw, 15px); padding: 7px 0 }
+  .vesper-archive [role="tab"] span { display: block; margin: 0; font-size: 15px }
+  .vesper-archive .va-filter { gap: 10px }
+  .vesper-archive .va-search { padding: 0 6px; gap: 3px }
+  .vesper-archive th { font: 500 14px 'Alegreya Sans', sans-serif; letter-spacing: 0 }
+  .vesper-archive th, .vesper-archive td { padding: 6px 3px }
+  .vesper-archive th:last-child, .vesper-archive td:last-child { width: 36px }
+  .vesper-archive p { font-size: 15px }
+  .vesper-archive p em { margin-left: 6px }
+}
+
+@media (max-height: 560px) {
+  .vesper-archive header { padding-bottom: 6px }
+  .vesper-archive h2 { font-size: 18px }
+  .vesper-archive .va-close { top: -10px }
+  .vesper-archive [role="tab"] { padding: 4px 0 }
+  .vesper-archive .va-filter { margin-top: 5px }
+  .vesper-archive p { margin: 2px 0 5px; font-size: 14px }
+  .vesper-archive .va-search input { height: 30px }
+  .vesper-archive footer { padding-top: 4px }
+  .vesper-archive .va-toggle { padding: 5px 11px }
+}
+
+@media (max-height: 420px) {
+  .vesper-archive { margin-block: -14px; height: calc(88dvh - 34px); font-size: 16px }
+  .vesper-archive th, .vesper-archive td { padding-block: 4px }
+  .vesper-archive [role="tab"] span { display: inline; margin-left: 4px }
+  .vesper-archive .va-scroll { min-height: 80px }
+  .vesper-archive .va-catalogue { overflow-y: auto }
+}

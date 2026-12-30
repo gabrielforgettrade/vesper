@@ -1,0 +1,25 @@
+{
+  "name": "vesper",
+  "version": "1.0.0",
+  "description": "Vesper • Action-RPG en 3D",
+  "scripts": {
+    "test": "node --test",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "offline": "npm run build && node scripts/offline.mjs",
+    "test:browser": "node scripts/smoke.mjs"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.1",
+    "@fontsource/cinzel": "^6.0.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^7.3.8"
+  },
+  "private": true
+}

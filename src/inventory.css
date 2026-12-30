@@ -1,0 +1,310 @@
+.vesper-inventory {
+  --vi-gold: #ebca8f;
+  --vi-weak: #bab6a7;
+  --vi-line: #ae8a4b6b;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(88dvh - 60px);
+  font: 400 18px/1.2 'Alegreya Sans', sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  color: #efe6d0;
+}
+
+.vesper-inventory * { box-sizing: border-box }
+.vesper-inventory button {
+  margin: 0;
+  width: auto;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--vi-gold);
+  font: inherit;
+  cursor: pointer;
+}
+.vesper-inventory button:focus-visible { outline: 2px solid #fff5c5; outline-offset: 2px }
+.vesper-inventory button:disabled { cursor: default }
+.vesper-inventory header {
+  position: relative;
+  flex: none;
+  padding: 0 30px 16px;
+  text-align: center;
+}
+.vesper-inventory h2 {
+  font: 600 clamp(20px, 3.1vw, 28px)/1.2 Cinzel, serif;
+  color: #ffe6ae;
+  letter-spacing: .06em;
+  margin: 0;
+  text-shadow: 0 2px 12px #100b01;
+}
+.vesper-inventory h2::before, .vesper-inventory h2::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: min(8vw, 82px);
+  height: 8px;
+  margin-inline: 14px;
+  background: linear-gradient(90deg, transparent, #cdac75);
+  clip-path: polygon(0 45%, 86% 43%, 93% 0, 100% 50%, 93% 100%, 86% 57%, 0 55%);
+}
+.vesper-inventory h2::after { transform: rotate(180deg) }
+.vesper-inventory h3 { margin: 0; font: 600 18px/1.2 Cinzel, serif; letter-spacing: .045em; color: var(--vi-gold) }
+.vesper-inventory .vi-close {
+  position: absolute;
+  right: -8px;
+  top: -5px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.vesper-inventory .vi-close:hover { background: #ffd99d12; color: #fff2d3 }
+.vesper-inventory .vi-close svg { width: 21px; height: 21px }
+.vesper-inventory .vi-scroll {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #9b8053 #080e1390;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.vesper-inventory .vi-profile {
+  display: grid;
+  grid-template-columns: 68px 1.14fr 1fr .6fr;
+  align-items: center;
+  gap: 22px;
+  padding: 16px 5px;
+  color: var(--vi-weak);
+  border-block: 1px solid var(--vi-line);
+  font-size: 16px;
+  background: linear-gradient(90deg,#ddc29408,transparent,#ddc29408);
+}
+.vesper-inventory .vi-portrait {
+  width: 100%;
+  aspect-ratio: 1;
+  background-image: url('/talents.png');
+  background-size: 400% 200%;
+  background-position: left top;
+  box-shadow: 0 0 0 2px #0c1013, 0 0 0 3px #a58651;
+}
+.vesper-inventory .vi-pair {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.vesper-inventory .vi-pair span { color: var(--vi-weak); white-space: nowrap }
+.vesper-inventory .vi-identity { margin-left: -6px }
+.vesper-inventory strong { color: #f6d998; font: 600 21px/1.2 Cinzel,serif }
+.vesper-inventory .vi-meter {
+  position: relative;
+  height: 7px;
+  margin-top: 4px;
+  margin-bottom: 5px;
+  background: #07090c;
+  border: 1px solid #82725569;
+}
+.vesper-inventory .vi-meter:last-child { margin-bottom: 0 }
+.vesper-inventory .vi-meter i { display: block; height: 100%; background: #d5a855 }
+.vesper-inventory .vi-hp i { background: #bc3f38 }
+.vesper-inventory .vi-mp i { background: #448bcc }
+.vesper-inventory .vi-flask {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: #f4d9a5;
+  white-space: nowrap;
+  border-left: 1px solid var(--vi-line);
+}
+.vesper-inventory .vi-flask svg { width: 34px; height: 40px }
+.vesper-inventory .vi-columns {
+  display: grid;
+  grid-template-columns: .94fr 1.2fr;
+  gap: 24px;
+  padding: 22px 2px;
+}
+.vesper-inventory .vi-bank { display: flex; flex-direction: column; gap: 15px; min-width: 0 }
+.vesper-inventory .vi-slots { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px }
+.vesper-inventory .vi-slots > * {
+  min-width: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #080c10;
+  border: 1px solid #75604466;
+  box-shadow: inset 0 0 12px #0007;
+}
+.vesper-inventory .vi-slots > span::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: 1px solid #c6b18545;
+}
+.vesper-inventory .vi-slots button {
+  border-color: color-mix(in srgb,var(--vi-tone) 59%, #111);
+  background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb,var(--vi-tone) 27%, #181817),#080c11);
+}
+.vesper-inventory .vi-slots button:hover { filter: brightness(1.34) }
+.vesper-inventory .vi-slots [aria-pressed=true] {
+  border-color: #ffdf95;
+  box-shadow: inset 0 0 0 2px #1b1710, inset 0 0 0 3px #c09953, inset 0 0 19px #fbac3552;
+}
+.vesper-inventory .vi-arm { display: block; width: 89%; height: auto; filter: drop-shadow(0 2px 2px #000b) }
+.vesper-inventory .vi-slots i { display: none }
+.vesper-inventory .vi-worn i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 19px;
+  height: 19px;
+  color: #fff2bd;
+  background: #2a2113;
+  border: 1px solid #bf9a5e;
+}
+.vesper-inventory .vi-worn i svg { width: 14px; height: 14px }
+.vesper-inventory .vi-hand {
+  border-top: 1px solid var(--vi-line);
+  padding-top: 10px;
+  font-size: 16px;
+  color: var(--vi-weak);
+}
+.vesper-inventory .vi-hand b { display: block; font-size: 19px; font-weight: 500; color: var(--vi-tone) }
+
+.vesper-inventory .vi-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  padding-left: 24px;
+  border-left: 1px solid var(--vi-line);
+}
+.vesper-inventory .vi-weapon { display: flex; align-items: center; gap: 14px }
+.vesper-inventory .vi-halo {
+  position: relative;
+  flex: 0 0 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #b7986459;
+  border-radius: 50%;
+  background: radial-gradient(color-mix(in srgb,var(--vi-tone) 23%, #141313),transparent 71%);
+}
+.vesper-inventory .vi-halo::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px solid #c097574f;
+  transform: rotate(45deg);
+}
+.vesper-inventory .vi-halo .vi-arm { width: 111% }
+.vesper-inventory .vi-rarity { color: var(--vi-weak); font-size: 16px }
+.vesper-inventory .vi-weapon h3 {
+  margin-top: 2px;
+  color: var(--vi-tone);
+  font: 600 20px/1.13 Cinzel, serif;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.vesper-inventory table { width: 100%; font: inherit; border-spacing: 0; table-layout: auto; white-space: nowrap }
+.vesper-inventory td, .vesper-inventory th {
+  padding: 5px 0;
+  font-weight: 400;
+  color: var(--vi-weak);
+  border-bottom: 1px solid #e4c1781c;
+  text-align: right;
+}
+.vesper-inventory thead th { font: 600 12px Cinzel, serif; color: var(--vi-gold) }
+.vesper-inventory th:first-child { text-align: left; white-space: normal }
+.vesper-inventory td { font-size: 17px; padding-left: 8px }
+.vesper-inventory td:last-child { color: #fff1cf; font-weight: 600 }
+.vesper-inventory td.vi-up { color: #a5e9a1 }
+.vesper-inventory td.vi-down { color: #ff9079 }
+.vesper-inventory .vi-equip {
+  margin-top: auto;
+  min-height: 40px;
+  border: 1px solid #c9a15e;
+  background: linear-gradient(#74502199,#362817aa);
+  box-shadow: inset 0 0 0 2px #171009;
+  color: #ffe4ab;
+  font: 600 15px Cinzel, serif;
+  letter-spacing: .055em;
+}
+.vesper-inventory .vi-equip svg { display: inline-block; width: 16px; margin-right: 2px; vertical-align: text-bottom }
+.vesper-inventory .vi-equip:hover:enabled { background: #745021aa; color: #fff6d0 }
+.vesper-inventory .vi-equip:disabled {
+  color: #d9bf90;
+  border-color: #8772496e;
+  background: #a48a6210;
+  box-shadow: none;
+}
+.vesper-inventory footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--vi-line);
+  padding-top: 14px;
+  color: var(--vi-weak);
+  font-size: 16px;
+}
+.vesper-inventory kbd {
+  padding: 0 5px;
+  border: 1px solid var(--vi-line);
+  color: #f1d199;
+  font: 600 13px Cinzel, serif;
+}
+
+@media(max-width:780px) {
+  .vesper-inventory { font-size: 16px }
+  .vesper-inventory .vi-detail { padding-left: 16px }
+  .vesper-inventory .vi-profile { gap: 16px; grid-template-columns: 55px 1.14fr 1fr .6fr; font-size: 15px }
+  .vesper-inventory .vi-columns { gap: 15px }
+  .vesper-inventory td { font-size: 16px }
+  .vesper-inventory .vi-weapon h3 { font-size: 17px }
+  .vesper-inventory .vi-halo { height: 56px; flex-basis: 56px }
+  .vesper-inventory strong { font-size: 18px }
+}
+@media(max-width:650px) {
+  .vesper-inventory header { padding-bottom: 8px }
+  .vesper-inventory h2::before, .vesper-inventory h2::after { display: none }
+  .vesper-inventory .vi-close { top: -9px }
+  .vesper-inventory .vi-profile { grid-template-columns: 46px 1fr auto; gap: 6px 14px; padding: 8px 4px }
+  .vesper-inventory .vi-vitals { grid-row: 2; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px }
+  .vesper-inventory .vi-meter { margin: 3px 0 0 }
+  .vesper-inventory .vi-vitals .vi-meter { grid-row: 2 }
+  .vesper-inventory .vi-flask { border: none; font-size: 14px }
+  .vesper-inventory .vi-flask svg { width: 25px; height: 30px }
+  .vesper-inventory .vi-columns { display: flex; flex-direction: column; padding: 11px 4px; gap: 10px }
+  .vesper-inventory .vi-bank { gap: 7px }
+  .vesper-inventory .vi-slots { gap: 6px; grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .vesper-inventory .vi-slots > * { aspect-ratio: 1.42; max-height: 46px; overflow: hidden }
+  .vesper-inventory .vi-slots .vi-arm { height: 100%; width: auto; position: absolute }
+  .vesper-inventory .vi-hand { padding-top: 0; border-top: 0 }
+  .vesper-inventory .vi-hand b { display: inline; font-size: 16px; margin-left: 6px }
+  .vesper-inventory .vi-detail { border-left: none; border-top: 1px solid var(--vi-line); padding: 10px 0 0; gap: 7px }
+  .vesper-inventory .vi-detail td, .vesper-inventory .vi-detail th { padding-block: 3px }
+  .vesper-inventory footer { padding-top: 8px; font-size: 15px }
+  .vesper-inventory .vi-hint { display: none }
+}
+@media(min-width:451px) and (max-width:650px) {
+  .vesper-inventory .vi-slots { grid-template-columns: repeat(8,minmax(0,1fr)) }
+  .vesper-inventory .vi-slots > * { aspect-ratio: 1 }
+}
+@media(pointer:coarse) {
+  .vesper-inventory .vi-keys, .vesper-inventory kbd { display: none }
+}
+@media(max-width:750px),(max-height:500px) {
+  .vesper-inventory { max-height: calc(88dvh - 36px) }
+}
+@media(max-height:520px) {
+  .vesper-inventory header { padding-bottom: 8px }
+  .vesper-inventory h2 { font-size: 18px }
+  .vesper-inventory .vi-close { top: -10px }
+}
