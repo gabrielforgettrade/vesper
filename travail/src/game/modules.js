@@ -53,11 +53,16 @@ export const MANIFEST = [
 const LOADERS = import.meta.glob('/src/{core,render,world,chars,combat,vfx,game,ui,audio}/*.js');
 
 export async function loadModules(engine, onProgress) {
+  // Le décor de secours possède ses propres lumières et sa propre brume.
+  // Garder les volumes physiques, le butin et les avertissements au sol.
+  const economiser = engine.quality.eco && engine.vesperLive;
+  const decor = new Set(['sky', 'lighting', 'water', 'town', 'weather', 'render']);
   const loaded = [];
   const missing = [];
   for (let i = 0; i < MANIFEST.length; i++) {
     const entry = MANIFEST[i];
     onProgress?.(i / MANIFEST.length, entry.id);
+    if (economiser && decor.has(entry.id)) continue;
     const loader = LOADERS[entry.path];
     if (!loader) { missing.push(entry.id); continue; }
     try {

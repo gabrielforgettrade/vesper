@@ -614,6 +614,9 @@ export class CameraRig {
         && playable && (this._viewChoice ?? true);
       // Le héros aborde la nef légèrement en diagonale. Dans l'arène, le
       // boss se trouve face à l'entrée. Le zoom du joueur reste inchangé.
+      this._boss = null;
+      this._bossAt = -1e9;
+      this.trackBoss = this.engine.vesperLive && name === 'boss';
       this._orbit.yaw = (k.yaw - (name === 'dungeon' ? 13 : 0)) * DEG;
       this._followMix = this.thirdPerson ? 1 : 0;
       this._boomRoom = 1;
@@ -779,6 +782,12 @@ export class CameraRig {
           text: this.thirdPerson ? 'Vue à la troisième personne' : 'Vue isométrique', tier: 'info',
         });
       }
+      if (input.justPressed('KeyT') && this._resolveBoss()?.en?.hp > 0) {
+        this.trackBoss = !this.trackBoss;
+        this.engine.bus.emit('ui:toast', {
+          text: this.trackBoss ? 'Seigneur ciblé · T pour libérer' : 'Visée libre', tier:'info',
+        });
+      }
       if (this.thirdPerson) {
         const o = this._orbit;
         if (input.justPressed('KeyV')) {
@@ -789,6 +798,7 @@ export class CameraRig {
         const tilt = Number(input.pressed('PageUp')) - Number(input.pressed('PageDown'));
         const turn = Number(input.pressed('ArrowLeft')) - Number(input.pressed('ArrowRight'));
         const drag = input.orbit;
+        if (turn || drag?.x || input.justPressed('KeyV')) this.trackBoss = false;
         o.yaw = wrapPi(o.yaw + turn * FOLLOW.turn * dt - (drag?.x || 0) * FOLLOW.sensitivity);
         o.pitch = clamp(o.pitch + tilt * dt * 0.54 + (drag?.y || 0) * FOLLOW.sensitivity, 6 * DEG, 34 * DEG);
       }
@@ -893,15 +903,23 @@ export class CameraRig {
       fov = FOLLOW.fov;
       aim.copy(hero);
       aim.y += 1.04;
-      // Reculer d'un pas dans l'arène pour garder les télégraphes visibles.
-      // L'azimut reste celui du joueur, même si le boss passe derrière lui.
       const boss = k.bossFrame !== false && this._resolveBoss();
-      if (boss) {
+      if (boss && !boss.en.dead) {
         const p = boss.en.position;
-        const near = smootherstep((21 - Math.hypot(p.x - hero.x, p.z - hero.z)) / 12);
-        dist += 2.5 * near;
-        fov += 6 * near;
-        pitch = lerp(pitch, 6 * DEG, 0.52 * near);
+        const dx = hero.x - p.x, dz = hero.z - p.z;
+        const separation = Math.hypot(dx, dz);
+        const near = smootherstep((21 - separation) / 14);
+        // Conserver la dernière orientation à la mort du gardien ou en
+        // quittant le suivi. Le mode photo possède sa propre orbite.
+        if (this.trackBoss && !this.engine.paused && !this.cine && separation > 0.25) {
+          yaw = this._orbit.yaw = Math.atan2(dx, dz);
+        }
+        // Une garde haute laisse de la place aux cornes et au cercle de feu.
+        // Les ressorts du rig amortissent le déplacement et le zoom.
+        dist += 2.5 + 2.65 * near;
+        fov += 7 + 4 * near;
+        pitch = clamp(pitch - 3 * DEG, 5 * DEG, 24 * DEG);
+        aim.y += 0.58 + Math.min(boss.h * 0.14, 1.2) * near;
       }
       this.bossDist = boss ? dist : 0;
     } else if (k.bossFrame !== false) dist = this._frameBoss(aim, hero, pitch, fov, dist);

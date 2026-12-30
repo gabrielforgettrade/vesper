@@ -30,6 +30,7 @@ document.body.appendChild(veil);
 
 const engine = new Engine(container);
 engine.vesperLive = !headless && !params.has('shot') && !params.has('scenario');
+engine.vesperTraining = engine.vesperLive && document.documentElement.dataset.run === 'duel';
 engine.photoStart = engine.vesperLive && params.get('photo') === '1';
 engine.vesperKeepGear = false;
 engine.vesperBlessing = null;
@@ -56,7 +57,7 @@ const boot = (async () => {
   console.info(`[nona] modules loaded: ${loaded.join(', ') || '(none)'}`);
   if (missing.length) console.info(`[nona] modules pending: ${missing.join(', ')}`);
 
-  await engine.initAll((p, id) => setProgress(0.4 + p * 0.6, id));
+  await engine.initAll((p, id) => setProgress(0.4 + p * 0.55, id));
 
   // A scenario is what configures fog, exposure, biome, weather, and spawns.
   // Without one every module sits in its raw constructed default, which renders
@@ -68,12 +69,12 @@ const boot = (async () => {
      passed this gate and the game booted into a scenario that does not exist.
      The truthiness form also accepted `constructor`, `valueOf` and every other
      inherited member. `Object.hasOwn` is the check that means what it says. */
-  const startScenario = (requested && Object.hasOwn(SCENARIOS, requested)) ? requested : DEFAULT_SCENARIO;
-  setProgress(0.97, startScenario);
+  const startScenario = (requested && Object.hasOwn(SCENARIOS, requested)) ? requested : engine.vesperTraining ? 'boss' : DEFAULT_SCENARIO;
+  setProgress(0.98, startScenario === 'boss' ? 'Arène' : 'Crypte');
   try {
     await applyScenario(engine, startScenario);
-    if (engine.vesperLive && !engine.get('bestiary').entities.some(e => !e.dead && !e.isBoss)) {
-      throw new Error('Aucune sentinelle dans la crypte');
+    if (engine.vesperLive && !engine.get('bestiary').entities.some(e => !e.dead && (engine.vesperTraining ? e.isBoss : !e.isBoss))) {
+      throw new Error('Adversaire absent de la zone initiale');
     }
   } catch (e) {
     console.error('[nona] scenario failed', e);
@@ -89,6 +90,7 @@ const boot = (async () => {
     const photo = installerPhoto(engine);
     engine.vesper = installVesper(engine, applyScenario);
     if (engine.photoStart) photo.open();
+    else if (engine.vesperTraining) engine.vesper.readyDuel();
     engine.photoStart = false;
   }
   setProgress(1, 'Entrer');

@@ -171,7 +171,7 @@ export class UIAtlas {
     let u = this._uri.get(k);
     if (u) return u;
     const c = this.cv(w, h);
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext('2d', {willReadFrequently:true});
     try { draw(ctx, c.width, c.height); } catch (e) { /* degrade to blank */ }
     u = c.toDataURL('image/png');
     this._uri.set(k, u);
@@ -191,7 +191,7 @@ export class UIAtlas {
     let c = this._tiles.get(k);
     if (c) return c;
     c = this.cv(size, size);
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext('2d', {willReadFrequently:true});
     const img = ctx.createImageData(size, size);
     const d = img.data;
     const S = size;
@@ -922,7 +922,7 @@ export class UIAtlas {
     const H = Math.max(8, Math.round(cssH * dpr));
     canvas.width = W; canvas.height = H;
     canvas.style.width = '100%'; canvas.style.height = '100%';
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
     ctx.clearRect(0, 0, W, H);
     ctx.save();
     ctx.scale(dpr, dpr);
@@ -2054,7 +2054,7 @@ export class UIAtlas {
          material term is then masked to it with source-in / source-atop. */
       const em = Math.round(s * (o.plate === true ? 0.60 : 0.86));
       const msk = this.cv(s, s);
-      const mc = msk.getContext('2d');
+      const mc = msk.getContext('2d', {willReadFrequently:true});
       mc.font = `${o.weight ?? 600} ${em}px ${font}`;
       mc.textAlign = 'center';
       mc.textBaseline = 'alphabetic';
@@ -2064,7 +2064,7 @@ export class UIAtlas {
 
       /* the dark cut the stroke is sunk into */
       const cut = this.cv(s, s);
-      const cc = cut.getContext('2d');
+      const cc = cut.getContext('2d', {willReadFrequently:true});
       cc.drawImage(msk, 0, 0);
       cc.globalCompositeOperation = 'source-in';
       cc.fillStyle = 'rgba(4,3,2,0.95)';
@@ -2072,7 +2072,7 @@ export class UIAtlas {
 
       /* the leaf */
       const leaf = this.cv(s, s);
-      const lc = leaf.getContext('2d');
+      const lc = leaf.getContext('2d', {willReadFrequently:true});
       lc.drawImage(msk, 0, 0);
       lc.globalCompositeOperation = 'source-in';
       const gg = lc.createLinearGradient(0, 0, s * 0.82, s);
@@ -2150,7 +2150,7 @@ export class UIAtlas {
     const seed = o.seed ?? 19;
     const BOX = { x: 0, y: 0, w: W, h: H };
     const out = this.cv(W, H);
-    const lc = out.getContext('2d');
+    const lc = out.getContext('2d', {willReadFrequently:true});
     lc.drawImage(msk, 0, 0);
     lc.globalCompositeOperation = 'source-in';
     /* The ramp axis is STEEP, not diagonal: a letter's cross-section runs top to
@@ -2240,7 +2240,7 @@ export class UIAtlas {
     const seed = o.seed ?? 19;
 
     /* measure first so the raster is exactly the line's own box */
-    const mm = this.cv(8, 8).getContext('2d');
+    const mm = this.cv(8, 8).getContext('2d', {willReadFrequently:true});
     const advance = (i) => {
       const sz = i === 0 ? em1 : em;
       mm.font = `${weight} ${sz}px ${font}`;
@@ -2261,7 +2261,7 @@ export class UIAtlas {
     const uri = this.uri(`title:${str}:${em}:${em1}:${ls}:${o.tint ?? 'gold'}:${weight}`, W, H, (ctx) => {
       /* ---- the letterforms as one alpha mask */
       const msk = this.cv(W, H);
-      const mc = msk.getContext('2d');
+      const mc = msk.getContext('2d', {willReadFrequently:true});
       mc.textAlign = 'left';
       mc.textBaseline = 'alphabetic';
       mc.fillStyle = '#fff';
@@ -2283,7 +2283,7 @@ export class UIAtlas {
       }
       /* ---- the cut sunk under the strokes */
       const cut = this.cv(W, H);
-      const cc = cut.getContext('2d');
+      const cc = cut.getContext('2d', {willReadFrequently:true});
       cc.drawImage(msk, 0, 0);
       cc.globalCompositeOperation = 'source-in';
       cc.fillStyle = 'rgba(3,3,2,0.96)';
@@ -2578,7 +2578,7 @@ export class UIAtlas {
          once the icon is downscaled into a 33 px cell those halos average the
          highlights away. That is why the grid read as muddy brown lumps. */
       const off = this.cv(W, W);
-      const octx = off.getContext('2d');
+      const octx = off.getContext('2d', {willReadFrequently:true});
       try { drawItem(this, octx, W, kind, rarityKey, seed); } catch (e) { /* degrade */ }
       /* ONE light over the whole object. Every part of an icon is drawn with its
          own full-range gradient, so twenty parts average out to a uniform mid grey

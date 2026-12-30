@@ -139,6 +139,7 @@ export class HUD {
 
       this.root = mk('div', '', document.body);
       this.root.id = 'nona-hud';
+      if (this.engine.quality.eco) this.root.classList.add('eco');
 
       this._buildVeil();
       this._buildOrbs();

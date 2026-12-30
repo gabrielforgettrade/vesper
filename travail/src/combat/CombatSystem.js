@@ -468,6 +468,14 @@ export class CombatSystem {
   _readInput() {
     const input = this.engine.input;
     if (!input) return;
+    // X laisse la souris libre pour se déplacer. Les délais et l’animation
+    // restent ceux de la chaîne normale, sans lancer une attaque par image.
+    if (this.engine.vesperLive && (input.justPressed('KeyX') || (!this.act && input.pressed('KeyX')))) {
+      this._userInput = true;
+      this._govern = false;
+      this._script = null;
+      this._request('combo1', {});
+    }
     if (this.engine.vesperLive && input.justPressed?.('KeyE')) {
       this._request('combo3', {heavy:true});
     }
@@ -660,6 +668,42 @@ export class CombatSystem {
     const direct = hovered?.position && !hovered.dead && !hovered.removeMe && hovered.hp > 0 &&
       physics?.canReachBody?.(_v1, hovered) !== false;
     let best = direct ? hovered : null, bestScore = 1e9;
+    // Un verrou explicite n’autorise jamais une frappe à travers la pierre.
+    // X choisit le corps à portée le plus proche, même derrière le héros.
+    const melee = live && (input.justPressed('KeyX') || input.pressed('KeyX'));
+    if (live && this.engine.get('camera')?.trackBoss) {
+      const boss = bes.entities.find(e => e.isBoss && !e.dead && !e.removeMe && e.hp > 0);
+      if (boss && physics?.canReachBody?.(_v1, boss) !== false) best = boss;
+    } else if (melee) {
+      let distance = Infinity;
+      for (const en of bes.queryNear(_v1, 6, _cand)) {
+        if (en.dead || en.removeMe || en.hp <= 0) continue;
+        const d = Math.hypot(en.position.x - _v1.x, en.position.z - _v1.z) - (en.radius || 0);
+        if (d > ABILITIES.combo1.shape.reach || d >= distance || physics?.canReachBody?.(_v1, en) === false) continue;
+        best = en;
+        distance = d;
+      }
+    }
+    // Visée volontaire pour le clavier. Respecter un corps survolé et
+    // la ligne de vue réelle. Garder la même cible tant qu’elle est accessible.
+    if (live && this.engine.scenario?.name === 'dungeon') {
+      if (input.justPressed('KeyT')) {
+        this.assist = !this.assist;
+        this.engine.bus.emit('ui:toast',{text:this.assist ? 'Visée assistée · T pour libérer' : 'Visée libre',tier:'info'});
+        this.engine.bus.emit('vesper:visee',this.assist);
+      }
+      if (this.assist && !best) {
+        for (const en of bes.queryNear(_v1, 13, _cand)) {
+          if (en.dead || en.removeMe || en.hp <= 0) continue;
+          const dist = Math.hypot(en.position.x - _v1.x, en.position.z - _v1.z);
+          const score = dist - (en === this.target ? 1.2 : 0);
+          if (dist > 13 || score >= bestScore || physics?.canReachBody?.(_v1,en) === false) continue;
+          if (orbit && physics?.canReachBody?.(this.engine.camera.position,en,0) === false) continue;
+          best = en;
+          bestScore = score;
+        }
+      }
+    }
     // Une obstruction ou le ciel ne doivent pas attirer un sort sur le côté.
     const list = best || (live && input?.mouse?.blocked) ? EMPTY_TARGETS : bes.queryNear(_v1, 16, _cand);
     for (const en of list) {
@@ -1816,6 +1860,7 @@ export class CombatSystem {
   applyScenario(name, cfg) {
     try {
       const dir = DIRECTION[name] ?? DIRECTION.combat;
+      this.assist = false;
       this.act = null;
       this.buffer = null;
       this.combo.step = -1;

@@ -12,7 +12,11 @@ export function renderVictory({panel, engine, loot, node, button, inspect, close
   const summary = node(panel,'section',null,'vv-victory');
   node(summary,'small','Victoire · Niveau ' + progress.level + ' · ' + number(progress.xp) + ' XP · ' + number(progress.gold) + ' or');
   node(summary,'h3','Le Seigneur des cendres est tombé');
-  node(summary,'p',gift.name + ' · ' + giftBonus(gift));
+  if (gift) node(summary,'p',gift.name + ' · ' + giftBonus(gift));
+  if (engine.vesperTraining) {
+    node(summary,'p','Duel libre gagné sans bénédiction. Les récompenses restent dans cette arène.');
+    button(summary,'Retour au titre',()=>location.reload(),'vv-gold');
+  }
 
   const list = node(summary,'div',null,'vv-rewards');
   for (const id of relics) {
@@ -45,7 +49,7 @@ export function renderVictory({panel, engine, loot, node, button, inspect, close
       close();
     },'vv-gold');
   }
-  if (loot.drops.some(d => !d.picked && !d.reward)) {
+  if (!engine.vesperTraining && loot.drops.some(d => !d.picked && !d.reward)) {
     node(summary,'p','Il reste du butin dans l’arène. Avant de quitter, récupère les objets qui t’intéressent. Seules les reliques encore dues restent au sol à la reprise.','vv-power');
   }
   button(summary,'Ouvrir l’arsenal',()=>inspect(null));

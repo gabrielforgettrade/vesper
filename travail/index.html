@@ -14,6 +14,100 @@
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
+    <style>
+      #titre{position:fixed;inset:0;z-index:50;overflow:auto;display:grid;
+        background:linear-gradient(90deg,#060609 0%,#09080bee 20%,#09080b8a 44%,transparent 73%),
+          linear-gradient(0deg,#060509cc,transparent 26%,transparent 78%,#06050985),
+          url("./serment.png") 42% center/cover no-repeat;background-color:#110e0d}
+      #titre main{width:min(410px,87vw);margin:auto auto auto clamp(24px,7vw,148px);
+        padding:32px 0;box-sizing:border-box;color:#e6dac5;text-shadow:0 1px 5px #000}
+      #titre h1{margin:.17em 0 .08em;font:normal clamp(46px,7.6vw,82px)/1.05 Georgia,serif;
+        letter-spacing:.11em;color:#ffe2a7;text-shadow:0 2px 14px #b25e2740,0 3px 2px #110901}
+      #titre .sous{letter-spacing:.24em;text-transform:uppercase;
+        font-size:clamp(11px,1.36vw,16px);color:#edc485;display:flex;align-items:center;gap:13px}
+      #titre .sous:after{content:"";height:1px;background:linear-gradient(90deg,#c2a56a,transparent);flex:1}
+      #titre p{line-height:1.45;font-size:16px;margin:16px 0 24px;max-width:365px}
+      #titre button,#titre select{font:inherit;color:#f4dfbc;cursor:pointer;border:1px solid #866442;background:#100e10ce;
+        padding:.72em 1.25em;border-radius:2px}
+      #titre button{display:block;margin:10px 0;width:100%;font-size:18px;letter-spacing:.038em;text-align:left}
+      #titre button:after{content:"›";float:right;line-height:17px;font-size:24px}
+      #titre #campagne{background:linear-gradient(110deg,#7e2c19,#4f180ef0);color:#fff1c9;border-color:#dfac6e;
+        box-shadow:inset 0 0 0 3px #33100bc0}
+      #titre :is(button,select):hover,#titre :focus-visible{outline:2px solid #ffdda0;outline-offset:2px;filter:brightness(1.22)}
+      #titre label{display:flex;align-items:center;justify-content:space-between;margin:20px 0}
+      #titre select{padding:.43em .75em;min-width:51%;background:#141216}
+      #titre .infos{color:#cebc9f;font:14px/1.75 system-ui,sans-serif;border-top:1px solid #84644485;padding-top:14px}
+      #titre b{font-weight:600;color:#ffe3ad}
+      #titre small{color:#c3a87f;letter-spacing:.17em;font-size:11px;text-transform:uppercase}
+      #titre [role=alert]{font:16px/1.4 system-ui,sans-serif;color:#ffd5b9}
+      @media(max-width:800px){#titre main{margin:auto;background:#09080cc9;padding:20px}#titre h1{font-size:10vw}}
+      @media(max-height:620px){#titre main{padding-block:16px}#titre h1{font-size:48px}#titre p,#titre label{margin:12px 0}}
+    </style>
+    <section id="titre" aria-label="Menu principal">
+      <main>
+        <small>✦ &nbsp; Chroniques d’Aldren &nbsp; · &nbsp; R5</small>
+        <h1>VESPER</h1>
+        <div class="sous">Le Serment des Cendres</div>
+        <p>Vaincs six sentinelles pour ouvrir le sceau. Choisis ton don et défie le Seigneur des cendres.</p>
+        <button id="campagne">Jouer la campagne</button>
+        <button id="duel" title="Entraînement sans sauvegarde">Duel libre contre le boss</button>
+        <label>Graphismes
+          <select id="qualite">
+            <option value="">Automatique</option>
+            <option value="eco">Économie</option>
+            <option value="low">Léger</option>
+            <option value="med">Équilibré</option>
+            <option value="high">Élevé</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </label>
+        <div class="infos"><b>ZQSD / WASD</b> &nbsp; Déplacement &nbsp; · &nbsp; <b>X</b> &nbsp; Frappe<br>
+          <b>Espace</b> &nbsp; Esquive &nbsp; · &nbsp; <b>Échap</b> &nbsp; Pause et commandes</div>
+        <div id="erreur" role="alert"></div>
+        <noscript>Active JavaScript dans le navigateur pour jouer.</noscript>
+      </main>
+    </section>
+    <script type="module">
+      const start = () => import('/src/main.js');
+      const title = document.getElementById('titre');
+      const quality = document.getElementById('qualite');
+      const play = document.getElementById('campagne');
+      const duel = document.getElementById('duel');
+      const query = new URLSearchParams(location.search);
+      const direct = ['shot','scenario','photo','headless'].some(k=>query.has(k));
+      try {
+        if (localStorage.getItem('vesper-vigile:serment:v2') || localStorage.getItem('vesper-vigile:serment:v1'))
+          play.textContent = 'Reprendre la campagne';
+        const choice = localStorage.getItem('vesper:qualite');
+        if (choice && [...quality.options].some(o=>o.value===choice)) quality.value=choice;
+      } catch {}
+      if (query.has('q')) {
+        quality.value = query.get('q');
+        quality.disabled = true;
+      }
+      async function launch(mode) {
+        play.disabled = duel.disabled = true;
+        if (!direct && !query.has('q')) {
+          document.documentElement.dataset.quality = quality.value;
+          try { localStorage.setItem('vesper:qualite', quality.value); } catch {}
+        }
+        document.documentElement.dataset.run = mode;
+        try {
+          await start();
+          title.remove();
+        } catch (e) {
+          console.error(e);
+          document.querySelector('#ldbar')?.parentElement.remove();
+          document.getElementById('erreur').textContent =
+            'Démarrage impossible. Ouvre le jeu dans Chrome ou Edge récent avec WebGL 2 et l’accélération graphique activés.';
+          play.textContent = 'Recharger';
+          play.onclick = () => location.reload();
+          play.disabled = false;
+        }
+      }
+      play.onclick = () => launch('campagne');
+      duel.onclick = () => launch('duel');
+      if (direct) launch('campagne');
+    </script>
   </body>
 </html>

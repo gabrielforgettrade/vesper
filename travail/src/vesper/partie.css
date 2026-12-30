@@ -188,3 +188,9 @@
 .vv-refuge .vv-gifts button {min-height:124px}
 .vv-refuge .vv-gifts button small {color:var(--ink)}
 .vv-refuge .vv-gifts button span {color:#bcdcb2}
+
+/* Le rendu logiciel peut dessiner le HUD sans recalculer le flou des
+   cartouches ni les ombres portées de chaque glyphe à chaque image. */
+#nona-hud.eco, #nona-hud.eco * {filter:none!important;backdrop-filter:none!important}
+.vv-panel .vv-fichier {font-size:.92em;margin-top:.6em;display:flex;gap:8px;flex-wrap:wrap}
+.vv-fichier small {flex-basis:100%}

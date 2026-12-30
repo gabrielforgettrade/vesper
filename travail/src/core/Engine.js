@@ -86,7 +86,7 @@ export class Engine {
   _detectQuality() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const params = new URLSearchParams(location.search);
-    const q = params.get('q');
+    const q = params.get('q') ?? (document.documentElement.dataset.quality || null);
     // Adapter la campagne au rendu CPU sans toucher aux scènes de référence.
     const live = !['shot','headless','scenario'].some(key => params.has(key));
     let software = false;
@@ -201,16 +201,25 @@ export class Engine {
   }
 
   /** One fixed-timestep simulation tick (no render). */
-  tick(dt = FIXED_DT) {
+  tick(dt = FIXED_DT, drawHud = true) {
     this.clock.dt = dt;
     this.clock.elapsed += dt;
     this.clock.frame++;
     this.input.update();
     for (const { id, m } of this._ordered) {
       if (m.__dead || !m.update) continue;
+      // Les rattrapages simulent chaque collision. Leur interface ne sera
+      // affichée qu’une fois, avec le temps écoulé de toutes les étapes.
+      let delta = dt;
+      if (id === 'hud') {
+        this._hudDt = (this._hudDt || 0) + dt;
+        if (!drawHud) continue;
+        delta = this._hudDt;
+        this._hudDt = 0;
+      }
       this.profiler.begin(id);
       try {
-        m.update(dt, this.clock.elapsed);
+        m.update(delta, this.clock.elapsed);
       } catch (e) {
         console.error(`[update:${id}] module disabled —`, e);
         m.__dead = true;
@@ -294,7 +303,8 @@ export class Engine {
     this._acc += Math.min(frameMs / 1000, maxSteps * FIXED_DT);
     let steps = 0;
     while (this._acc >= FIXED_DT - TICK_SLACK && steps < maxSteps) {
-      this.tick(FIXED_DT);
+      const last = steps + 1 === maxSteps || this._acc - FIXED_DT < FIXED_DT - TICK_SLACK;
+      this.tick(FIXED_DT, last || !this.quality.eco);
       this._acc -= FIXED_DT;
       steps++;
     }

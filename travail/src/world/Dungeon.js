@@ -281,7 +281,8 @@ export class Dungeon {
     this.engine.scene.add(this.group);
     this._buildMaterials();
     this.kit = new Kit(this.engine.rand(this.seed));
-    if (!this.engine.scenario) this._setMode('crypt', 'crypt');
+    if (this.engine.vesperTraining) this._setMode('arena', 'hell');
+    else if (!this.engine.scenario) this._setMode('crypt', 'crypt');
   }
 
   applyScenario(name, cfg) {

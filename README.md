@@ -1,41 +1,31 @@
-# Vesper · Le refuge des Veilleurs
+# Vesper · Le Serment des Cendres
 
-**R3** est un prototype de jeu de rôle et d’action en 3D. Dans la crypte, Aldren choisit sa voie, chasse un champion et forge son équipement avant d’affronter le Seigneur des cendres.
+**R5 · La cloche des Veilleurs** est un prototype de jeu de rôle et d’action 3D pour ordinateur. Explore la crypte d’Aldren, équipe le butin et choisis un don pour affronter le Seigneur des cendres en troisième personne.
 
-![Aldren à l’entrée de la crypte, en troisième personne et en qualité Ultra](preuves/Vesper-Ultra-Epaule.png)
+[**Télécharger le jeu R5 · ZIP de 4,2 Mo**](https://github.com/gabrielforgettrade/vesper/raw/refs/heads/vigile-r5/Vesper-R5-Jeu.zip) · [Commandes et sauvegardes](JOUER.md) · [Vérifications](VERIFICATIONS.md) · [Sources](travail/)
 
-[Code du jeu](travail/) · [Guide et commandes](LIRE-EN-PREMIER.md) · [Essais et limites](VERIFICATIONS.md) · [Rendu avec interface](preuves/Vesper-Ultra-HUD.png) · [Bilan après reprise](preuves/R3-Apres-Reprise.png)
+![Menu de Vesper R5 avec la crypte en arrière-plan](preuves/R5-Titre.png)
 
-## Jouer en local
+## Jouer
 
-Le dossier [travail](travail/) contient le projet Vite, les sources, les données et les versions de dépendances verrouillées. La commande `npm run dev` depuis ce dossier suppose que les dépendances sont déjà disponibles. Ouvrir l’adresse locale affichée par Vite.
+Extrais le ZIP puis ouvre **Vesper-R5.html** dans un navigateur récent avec WebGL 2. Les modules et ressources nécessaires sont intégrés au fichier. Le navigateur de vérification impose un serveur local. Les essais ont utilisé le même fichier servi par Vite. Prévois un clavier, une souris et une accélération graphique matérielle.
 
-| Action | Commande |
-| --- | --- |
-| Déplacement | ZQSD ou WASD |
-| Frappe et Tourbillon | Clic gauche et clic droit |
-| Compétences | 1 à 5 |
-| Ramasser et ouvrir le sac | G et I |
-| Refuge, contrats et forge | M |
-| Archives | J |
-| Passer le seuil ou consulter le bilan | B |
-| Changer de perspective | C |
-| Mode photo en troisième personne | F2 |
+- **Campagne**. Vaincs six sentinelles pour ouvrir le sceau. Après deux victoires, appuie sur **B** pour attirer le reste de la garde. Tu peux aussi explorer les salles à ton rythme.
+- **Combat**. Active la visée assistée avec **T**, lance une attaque à distance avec **4**, maintiens **X** au contact, esquive avec **Espace** et soigne-toi avec **H**.
+- **Récompenses**. Ramasse avec **G**, équipe avec **I** et ouvre le refuge avec **M**. Une fois le sceau ouvert, **B** permet de choisir une bénédiction et de rejoindre l’arène.
+- **Duel libre**. Le menu donne accès au boss pour s’entraîner sans modifier la campagne.
+- **Sauvegarde**. Avant de changer de navigateur ou de déplacer le fichier, utilise **Échap → Exporter la partie**. Le fichier JSON peut être ouvert comme copie temporaire. Exporte-le à nouveau avant de quitter pour conserver les changements.
 
-Le paramètre `?q=ultra&photo=1` ouvre la crypte en mode photo au premier lancement. Pour le rendu logiciel, utiliser `?q=eco`. La sauvegarde reste locale au profil du navigateur et à l’adresse utilisée, port compris.
+## Ce qui change
 
-## État de R3
+La cloche appelle uniquement le nombre de gardes manquants. Elle ne donne aucune victoire gratuite et refuse les positions bloquées. La visée assistée reste facultative et respecte les obstacles. En cas d’échec d’écriture d’un point de reprise actif, le héros reste dans la crypte avant le passage à l’arène.
 
-Le parcours vérifié va de la crypte à la reprise après victoire avec un Traqueur. L’Ossuaire est une variante procédurale du donjon. Les 912 fiches du catalogue alimentent les gravures, les runes passives, les contrats et les sceaux. Les créatures partagent six familles de modèles animés.
+Une campagne a été jouée de la crypte jusqu’à la victoire. Deux redémarrages ont permis de retrouver successivement la relique au sol puis équipée. [Voir le bilan final](preuves/R5-Bilan-Final.png).
 
-Les captures Ultra proviennent du jeu en pause. Le parcours de combat a été testé en mode économique. La fluidité en Ultra sur carte graphique dédiée reste à évaluer.
+## Origines et licences
 
-Cette branche présente les fichiers de la livraison R3. Les mentions de préparation locale dans le [journal](REPRISE.md) et le [guide](LIRE-EN-PREMIER.md) décrivent la passe d’origine, antérieure au dépôt des sources sur GitHub. Le [correctif](DEPUIS-R2.patch) documente les changements déjà intégrés. Les [empreintes](SHA256-R3.txt) couvrent les 182 autres fichiers de la livraison d’origine.
-
-## Crédits
-
-Le jeu adapte [The Ninth Vigil](https://github.com/iamlukethedev/The-Ninth-Vigil/tree/d476c9ba4ac39cee16c7391aa9c9bcc76acf7aa8) de iamlukethedev, sous [licence MIT](travail/LICENSE). Les modifications de Vesper concernent notamment la caméra, les décors, les combats, les objets et la progression.
+Vesper adapte [The Ninth Vigil](https://github.com/iamlukethedev/The-Ninth-Vigil/tree/d476c9ba4ac39cee16c7391aa9c9bcc76acf7aa8) de iamlukethedev sous [licence MIT](travail/LICENSE). Le HTML intègre [Three.js 0.185.1](LICENCE-THREE.txt). Les [catalogues de référence](travail/src/vesper/data/) sont issus du SRD 5.1 et adaptés pour les archives du jeu. Ils regroupent 37 armes, 319 sorts, 317 monstres et 239 objets. Les fiches de référence ne correspondent pas toutes à des éléments jouables.
 
 This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.
 
-Les caractéristiques retenues du SRD 5.1 sont adaptées aux règles de Vesper. Voir les [fiches](travail/src/vesper/data/catalogue.json), les [objets magiques](travail/src/vesper/data/objets.json) et le [relevé des dépendances](PAQUETS.csv).
+[Version publique précédente](https://github.com/gabrielforgettrade/vesper/tree/f259dd35aa40853e235c324954e5028f5f762638) · [Assemblage du HTML](ASSEMBLAGE.md) · [Empreinte du ZIP](Vesper-R5-Jeu.zip.sha256)

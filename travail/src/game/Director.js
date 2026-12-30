@@ -328,6 +328,10 @@ export class Director {
     for (const en of enc.entities) this._scaleBody(en);
   }
 
+  scaleReinforcement(enemy) {
+    if (this.engine.vesperLive && this.scenarioName === 'dungeon') this._scaleBody(enemy);
+  }
+
   _scaleBody(en) {
     if (!en || en.__dirScaled) return;
     try {

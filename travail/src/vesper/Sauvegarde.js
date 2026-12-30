@@ -150,6 +150,18 @@ function decode(raw, expected = VERSION) {
     counters:{ nextOrdinal, deaths, champion, relics, pending } };
 }
 
+// L’export contient exclusivement l’état du personnage et de la campagne.
+// La même validation s’applique aux fichiers et aux points de reprise.
+export function campaignFile(loot, route) {
+  const raw = encode(loot, route);
+  decode(raw);
+  return new Blob([raw], {type:'application/json'});
+}
+export async function readCampaign(file) {
+  requireValue(file && file.size > 0 && file.size <= LIMIT * 4);
+  return decode(await file.text());
+}
+
 // Un seul emplacement pour le serment. Une version illisible ou une écriture
 // plus récente d’un autre onglet suspend toute écriture dans cet onglet.
 export function openSave() {

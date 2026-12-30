@@ -352,6 +352,14 @@ export class Terrain {
    * ================================================================ */
 
   async init() {
+    // En économie, EcoRenderer reconstruit le sol d’après les mêmes
+    // volumes. Garder le champ de hauteurs pour les collisions et l’IA.
+    this.physicsOnly = this.engine.vesperLive && this.engine.quality.eco;
+    if (this.physicsOnly) {
+      this.rebuild(this.engine.vesperTraining ? 'hell' : 'crypt');
+      this.ready = true;
+      return;
+    }
     try {
       this._lib = await buildLayerLibrary(this.engine, 512);
     } catch (e) {
@@ -378,7 +386,7 @@ export class Terrain {
 
     // Boot straight into the biome the harness is about to ask for, so the
     // opening scenario switch is a no-op instead of a rebuild.
-    let boot = this.engine.vesperLive ? 'crypt' : 'moor';
+    let boot = this.engine.vesperTraining ? 'hell' : this.engine.vesperLive ? 'crypt' : 'moor';
     try {
       const s = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('shot') : null;
       const map = { hub: 'town', inventory: 'town', overworld: 'moor', night: 'moor', dungeon: 'crypt', combat: 'crypt', closeup: 'crypt', boss: 'hell' };
@@ -409,6 +417,8 @@ export class Terrain {
     const biome = Object.hasOwn(BIOMES, env.biome) ? env.biome : 'moor';
     if (biome !== this.biome || !this._built) this.rebuild(biome);
 
+    if (this.physicsOnly) return;
+
     /* Own-property checks: `biome` and `env.weather` both come from scenario
        data, and `??` only catches null/undefined — so an inherited
        Object.prototype member survived and `preset.wetBase` read undefined. */
@@ -429,7 +439,7 @@ export class Terrain {
   }
 
   update(dt) {
-    if (!this.ready) return;
+    if (!this.ready || this.physicsOnly) return;
     const U = this._U;
     if (U) U.uTerrTime.value = this.engine.clock.elapsed;
 
@@ -491,10 +501,12 @@ export class Terrain {
       // resolved basin discs in order to leave the standing water alone.
       this._moorRelief(B);
       this._derive(B);
-      this._uploadControl();
-      this._refillChunks();
-      this._applyPreset();
-      this._buildFarSkirt(B);
+      if (!this.physicsOnly) {
+        this._uploadControl();
+        this._refillChunks();
+        this._applyPreset();
+        this._buildFarSkirt(B);
+      }
       this._built = true;
     } catch (e) {
       console.error('[terrain] rebuild failed —', e);

@@ -172,6 +172,51 @@ export class EcoRenderer {
     }
   }
 
+  // Réduire les surfaces d’armure et de peau uniquement lors du dessin
+  // logiciel. Chaque cellule conserve un sommet du maillage d’origine,
+  // ses coordonnées UV et ses poids d’animation. Les zones de collision,
+  // la pose, les contacts des armes et les autres profils restent intacts.
+  _silhouette(src) {
+    const pos = src.attributes.position, bone = src.attributes.skinIndex;
+    if (!bone || !src.index || pos.count < 3600 || !src.boundingSphere) return src;
+    this.silhouettes ??= new WeakMap();
+    if (this.silhouettes.has(src)) return this.silhouettes.get(src);
+    const scale = 53 / Math.max(0.1, src.boundingSphere.radius);
+    const remap = new Uint32Array(pos.count);
+    const cells = new Map();
+    for (let i = 0; i < pos.count; i++) {
+      const x = Math.round(pos.getX(i)*scale);
+      const y = Math.round(pos.getY(i)*scale);
+      const z = Math.round(pos.getZ(i)*scale);
+      const key = ((bone.getX(i)*256+x)*256+y)*256+z;
+      if (!cells.has(key)) cells.set(key,i);
+      remap[i] = cells.get(key);
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [name,attr] of Object.entries(src.attributes)) geometry.setAttribute(name,attr);
+    const index = src.index.array, simple = [];
+    const groups = src.groups.length ? src.groups : [{start:0,count:index.length,materialIndex:0}];
+    for (const g of groups) {
+      const start = simple.length;
+      for (let i = g.start; i < g.start + g.count; i += 3) {
+        const a = remap[index[i]], b = remap[index[i+1]], c = remap[index[i+2]];
+        if (a !== b && b !== c && a !== c) simple.push(a,b,c);
+      }
+      geometry.addGroup(start, simple.length - start, g.materialIndex);
+    }
+    geometry.setIndex(simple);
+    geometry.boundingSphere = src.boundingSphere.clone();
+    const result = simple.length ? geometry : src;
+    this.silhouettes.set(src,result);
+    const release = () => {
+      src.removeEventListener('dispose',release);
+      this.silhouettes.delete(src);
+      geometry.dispose();
+    };
+    src.addEventListener('dispose',release);
+    return result;
+  }
+
   _material(src) {
     if (!src.isMeshStandardMaterial) return src;
     let fast = this.actorMaterials.get(src);
@@ -231,13 +276,22 @@ export class EcoRenderer {
           if (!m.isMesh) return;
           const old=m.material;
           const mat=Array.isArray(old) ? old.map(x=>this._material(x)) : this._material(old);
-          if (old !== mat) { replaced.push([m,old]); m.material=mat; }
+          const original = m.geometry;
+          const shape = m.isSkinnedMesh ? this._silhouette(original) : original;
+          if (old !== mat || shape !== original) {
+            replaced.push([m,old,original]);
+            m.material=mat;
+            m.geometry=shape;
+          }
         });
       }
       r.render(scene,e.camera);
     } finally {
       for (const o of hidden) o.visible=true;
-      for (const [o,material] of replaced) o.material=material;
+      for (const [o,material,geometry] of replaced) {
+        o.material=material;
+        o.geometry=geometry;
+      }
       scene.background=bg;
       scene.fog=fog;
       r.setClearColor(color,alpha);

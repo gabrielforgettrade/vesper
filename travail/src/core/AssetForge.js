@@ -165,7 +165,7 @@ export class AssetForge {
     try {
       const t0 = nowMs();
       const preset = this._presetForScenario(this.engine.scenario);
-      this.envMap({ preset });
+      if (!this.engine.quality.eco) this.envMap({ preset });
       const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
       if (params.has('selftest')) console.info('[assets] selftest', this.__selftest());
       console.info(
@@ -183,7 +183,7 @@ export class AssetForge {
   applyScenario(name, cfg) {
     try {
       const preset = this._presetForScenario(cfg ?? this.engine.scenario);
-      if (preset !== this._envPreset) this.envMap({ preset });
+      if (!this.engine.quality.eco && preset !== this._envPreset) this.envMap({ preset });
     } catch (e) {
       console.error('[assets] scenario env failed —', e);
     }

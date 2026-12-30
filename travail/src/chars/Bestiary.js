@@ -1356,6 +1356,7 @@ class Enemy {
     this.lodEvery = !this.onScreen ? 4
       : this.distToCam < 24 || important ? 1
         : this.distToCam < 44 ? 2 : 3;
+    if (this.engine.quality.eco && !important) this.lodEvery = Math.max(2, this.lodEvery);
 
     /* ---- self-drive when nothing else is steering this body ---- */
     const driven = hasAI && (frame - this._aiTouch) < 14;

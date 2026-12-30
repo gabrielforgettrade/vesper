@@ -1,27 +1,26 @@
-# Contrôles locaux de R3
+# Vesper R5 · Contrôle de la campagne
 
-## Graphismes
+## Parcours manuel du 30 décembre 2026
 
-- [Vue de jeu en Ultra](preuves/Vesper-Ultra.png) et [interface affichée avec H](preuves/Vesper-Ultra-HUD.png). [Cadrage à l’épaule](preuves/Vesper-Ultra-Epaule.png). Images brutes du navigateur, sans montage, sans retouche et sans génération d’image.
-- La [vue de travail avant correction](preuves/ultra-01.png) a le même point de départ que la vue finale. Elle documente les cônes noirs, la lumière de la crypte et le sol surexposé.
-- Vite en boucle locale sur le port 5191 et Chromium isolé. Profil Ultra demandé et observé sur WebGL 2 avec ANGLE et SwiftShader. Scène dungeon, troisième personne active, champ de vision de 54°, tampon de 1 600 × 857 pixels. Le rendu économique est désactivé. Le moteur signale 14 sources ponctuelles actives et 31 instances de flammes de type fire.
-- Passes observées sur la première image stabilisée en pause · rendu, exposition automatique, occlusion ambiante GTAO et composition, reflets SSR, exposition, halo, lumière volumétrique, profondeur de champ, flou de mouvement, sortie, étalonnage, grain, lentille et anticrénelage. La présence d’une passe ne mesure pas l’intensité de son effet. La crypte initiale rapporte une région accessible et 0 m² de surface isolée.
-- Le budget de textures du moteur atteint 150 Mo. Le moteur réduit alors certaines cartes suivantes à 512 pixels. Le calcul logiciel exige plusieurs dizaines de secondes pour un nouveau cadrage. Ces images en pause ne démontrent aucune fréquence d’affichage jouable en Ultra sur ce poste. Il reste à mesurer les performances sur carte graphique dédiée.
-- Une mention de l’ennemi au-dessus de sa barre provient du générateur de noms anglais de The Ninth Vigil. Les échos du contrat reprennent désormais le nom de leur fiche.
+Les essais ont utilisé les commandes du jeu dans Chromium, avec un profil neuf. Aucune modification du personnage, des ennemis, du butin ou de la sauvegarde par la console. Les mesures proviennent de l’interface et de lectures de l’état de la partie.
 
-## Périmètre
+| Étape | Observation |
+| --- | --- |
+| [Départ](preuves/R5-Titre.png) | Nouvelle campagne, niveau 12, affichage en troisième personne. Le profil automatique a choisi Économie sur SwiftShader. |
+| [Cloche](preuves/R5-Cloche.png) | Visée assistée activée avec T. La lance a éliminé deux ennemis. Le compteur est resté à 2 sur 6 après l’appel de quatre renforts, apparus à 5,5 mètres du héros. |
+| [Renforts](preuves/R5-Garde.png) | Deux squelettes et deux molosses ont rejoint le combat. Le bouton d’appel a disparu. Fissure et Tourbillon ont permis de finir la rencontre. |
+| [Sceau](preuves/R5-Sceau.png) | Six victoires, 1 164 XP et 9 pièces d’or. Trois dons proposés. |
+| [Don](preuves/R5-Dons.png) | Lame sacrée, bonus de dégâts de 12 %. L’aperçu passe de 44–98 à 49–109. Le choix et les ressources ont suivi le personnage dans l’arène. |
+| [Arène](preuves/R5-Boss.png) | Boss à 634 PV. La visée suit le boss et les attaques restent déclenchées par le joueur. |
+| [Victoire](preuves/R5-Victoire.png) | Bilan à 10 149 XP et 39 pièces d’or. La hache Brise-Serment attend au sol. Fermeture complète de Chromium avant ramassage. |
+| [Première reprise](preuves/R5-Reprise.png) | Le boss reste vaincu. Même don, même or, même expérience et une seule relique en attente. Ses identifiants de dépôt et d’objet sont identiques à ceux de la victoire. |
+| [Ramassage](preuves/R5-Relique.png) | G récupère la hache. Le compteur de reliques attendues passe de un à zéro. |
+| [Équipement](preuves/R5-Arsenal.png) | Brise-Serment remplace l’épée. L’arsenal estime les dégâts par seconde à 158 contre 83 avant équipement. Nouvelle fermeture complète du navigateur. |
+| [Seconde reprise](preuves/R5-Reprise-Equipe.png) | Brise-Serment reste équipée, l’épée est dans le sac. Le héros dispose de 499 PV. Aucun doublon, aucun ennemi vivant et aucune récompense en attente. |
+| [Bilan final](preuves/R5-Bilan-Final.png) | Victoire, 10 149 XP, 39 pièces d’or et Lame sacrée conservés. Le bilan indique que la relique est équipée. |
 
-Les vérifications portent sur des manipulations manuelles dans Chromium et la lecture des sources. Ni compilation de production, ni suite de tests automatisés, ni lancement de l’archive originale. Aucune publication. Les éléments de contrôle du jeu sont des constats de cette passe. L’essai complet de R2 ne tient pas lieu d’essai de R3.
+## Distribution et limites
 
-## Parcours manuel en profil économique
+Le HTML servi à l’identique sur la boucle locale par Vite 8.3.5 porte l’empreinte SHA-256 `ccbf5478ff1be04acd7d7502955e7a830550745cf4bf75e5f114cd28c76ba943`. Le fichier inclut les 189 modules et les licences. La vérification des empreintes et des entrées du ZIP ne requiert aucune exécution du jeu. Vite a signalé lors de l’analyse préalable un import virtuel résolu par la table d’imports du navigateur. Aucune exception JavaScript relevée lors des contrôles de la campagne.
 
-- [Choix des voies](preuves/R3-Voies.png). Le Traqueur démarre au niveau 12 avec 322 PV. La chance critique passe de 8,4 % à 12,4 %. Le Glaive de foudre abat une sentinelle et le contrat devient accessible à 1/6.
-- [Contrat](preuves/R3-Contrat.png). Voyage vers l’Ossuaire des échos avec la cible Rat. L’instance correspond à la graine 20261231. Le relevé de navigation donne 1 750,5 m² accessibles, aucune zone isolée et aucune cellule de porte en conflit. La cible est un squelette de 91 PV. Son nom apparaît dans la zone et sur la barre du champion.
-- Tourbillon, puis [rune et maîtrise](preuves/R3-Traqueur.png). Le compteur passe à 5/6. Liaison d’Animal Friendship, puis choix Acier. Les dégâts affichés passent de 44–98 à 47–104. Achat d’un éclat de fer, solde de 16 à 6 or. Inscription du motif Hache de guerre, fer de 1 à 0, dégâts de 49–109. Les dépenses et les bonus sont enregistrés.
-- Le premier placement de l’écho le laissait derrière des obstacles. Remplacement par une sélection parmi les points réservés à l’ennemi, à distance du héros, avec contrôle du dégagement sur le trajet direct.
-- [Écran de reprise](preuves/R3-Reprise.png) après rechargement de la page avec 6/6, niveau 12, 1 164 XP, 6 or, voie Traqueur et épée rare dans l’Ossuaire.
-- [Victoire](preuves/R3-Victoire.png) et ramassage de Dernière Vigile. [Bilan après rechargement puis Continuer](preuves/R3-Apres-Reprise.png). À chaque lecture, les deux reliques portent les mêmes identifiants, `vesper:5` et `vesper:23`, avec 12 223 XP, 93 or, niveau 12, et trois potions. Les gants et bottes sont équipés et le premier palier d’ensemble reste actif. La voie, la rune, la maîtrise, les deux motifs, l’état du contrat et le don sont restitués. Aucun ennemi vivant, aucun dépôt garanti en attente. Aucune nouvelle prime au chargement.
-
-## Limites et suite
-
-Les six axes ont une première intégration. Le parcours testé est celui d’un Traqueur avec un contrat Rat et Lame sacrée. Les autres combinaisons, le transfert d’une ancienne sauvegarde v1, les pannes d’écriture, le sac plein, la mort du héros et la reprise d’un combat de boss en cours restent à essayer sur R3. Les contrats exploitent six modèles et des règles communes. L’Ossuaire est une variation procédurale du donjon. La priorité suivante est de cadrer le boss entier à courte distance puis de mesurer le rendu Ultra en mouvement sur une machine équipée d’une carte graphique. Les essais de combat en profil économique ne valident pas la fluidité d’Ultra.
+Le navigateur géré limite l’ouverture directe des fichiers locaux. Le double-clic, la compatibilité sur d’autres navigateurs et la fluidité sur carte graphique restent à vérifier. Le rendu logiciel reste lent, avec un relevé à environ 3 images par seconde en combat. L’audio était coupé. Le mode Ultra, le duel libre, l’export JSON et les autres bénédictions n’ont pas été rejoués pendant cette passe. Les anciens points de reprise restent au format de R4.
