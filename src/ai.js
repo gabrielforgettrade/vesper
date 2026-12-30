@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {constrain, floorY, obstacles} from './terrain.js'
+import {constrain, crypt, floorY, obstacles} from './terrain.js'
 
 const spawns = [
   ['guard', -1.6, 11], ['guard', 1.6, 8.8],
@@ -32,14 +32,39 @@ export function createEnemies(rules) {
   })
 }
 
+// Le segment de visée doit traverser les deux ouvertures. Pour la marche,
+// réserver en plus la largeur du personnage le long des murs du passage.
+function clearPath(a,b,r=0) {
+  const {entry,start,z,passage}=crypt
+  if((a.x<=entry-r && b.x<=entry) || (a.x>=start+r && b.x>=start) || a.x===b.x)return true
+  const left=a.x<b.x?a:b, right=left===a?b:a
+  const slope=(right.z-left.z)/(right.x-left.x)
+  const entrance=left.z+slope*max(0,entry-r-left.x)
+  const exit=right.z-slope*max(0,right.x-start-r)
+  return max(Math.abs(entrance-z),Math.abs(exit-z))<=passage-r
+}
+
 function walk(e, dt, player, distance) {
   const mage = e.kind==='mage', boss = e.kind==='lord'
-  const near = mage ? 5.8 : boss ? 2 : 1.32
-  const retreat = mage && distance<2.82
+  const radius=boss ? .73 : .39
+  const p=e.pos
+  const detour=!clearPath(p,player,radius)
+  if(detour) {
+    const {entry,start,z}=crypt
+    // S'aligner à l'abri des brasiers avant de viser le débouché opposé.
+    const courtX=entry-2.25, roomX=start+1.8
+    const east=player.x>=start || (player.x>entry && player.x>p.x)
+    const align=Math.abs(p.z-z)>.8
+    const x=east ? (p.x<entry && align ? courtX : roomX)
+                 : (p.x>start && align ? roomX : courtX)
+    player={x,z}
+    distance=hypot(x-p.x,z-p.z)
+  }
+  const near = detour ? 0 : mage ? 5.8 : boss ? 2 : 1.32
+  const retreat = mage && !detour && distance<2.82
   if (distance<=near && !retreat) return
 
   // Rejoindre l'axe du pont ou des marches avant de changer de cour.
-  const p=e.pos
   let dx=player.x-p.x, dz=player.z-p.z
   if (p.z<8.5 && player.z>=8.5) dx=-p.x
   if (p.z>8.5 && player.z<8.5) dx=-p.x
@@ -58,7 +83,6 @@ function walk(e, dt, player, distance) {
   const direction=retreat ? -1 : 1
   dx=direction*dx/d
   dz=direction*dz/d
-  const radius=boss ? .73 : .39
   for (const pillar of obstacles) {
     const x=pillar.x-p.x,z=pillar.z-p.z
     const ahead=x*dx+z*dz
@@ -66,12 +90,16 @@ function walk(e, dt, player, distance) {
     const side=x*dz-z*dx
     if(Math.abs(side)>pillar.r+radius) continue
     // Décalage tangent en amont du pilier pour éviter de rester face à la pierre.
-    const steer=(side===0 ? e.side : -Math.sign(side))*1.25
+    // Les deux brasiers du seuil sont adossés au mur. Les contourner
+    // par l'ouest lorsque l'on longe la façade, jamais côté maçonnerie.
+    const jamb=pillar.crypt && pillar.x<crypt.entry && Math.abs(dz)>.35
+    const steer=(jamb ? -Math.sign(dz) : side===0 ? e.side : -Math.sign(side))*1.25
     const lateral=dz
     dz-=dx*steer
     dx+=lateral*steer
     break
   }
+  if(detour)e.yaw=atan2(-dx,-dz)
   const pace = mage ? (retreat ? 1.25 : 1.87) : boss ? (distance>5 ? 4.62 : 3.27) : 2.41
   const speed=pace*(e.slow>0 ? .39 : 1)
   const step=min(dt*speed,retreat ? 2.82-distance : distance-near)/(hypot(dx,dz)||1)
@@ -141,7 +169,7 @@ export function updateEnemies(dt,game) {
       if (d>.001) e.yaw=atan2(-dx,-dz)
       const shock=boss && e.strikes%2===0
       const range=shock ? 3.66 : boss ? 2.58 : e.kind==='mage' ? 7.65 : 1.71
-      if(e.cooldown===0 && d<=range) {
+      if(e.cooldown===0 && d<=range && clearPath(e.pos,player.pos)) {
         e.action=shock ? 'shock' : e.kind
         e.strikes++
         if(shock) {
@@ -157,7 +185,7 @@ export function updateEnemies(dt,game) {
     const move=attacks[e.action]
     const prev=e.attack
     e.attack=min(1,prev+dt*impact/move.windup)
-    if(prev<impact && e.attack>=impact) resolve(e,game,d,dx,dz)
+    if(prev<impact && e.attack>=impact && clearPath(e.pos,player.pos)) resolve(e,game,d,dx,dz)
     if(e.attack===1) {
       e.cooldown=move.recovery
       e.action=null

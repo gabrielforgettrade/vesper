@@ -5,7 +5,7 @@ import { Vector3 } from 'three'
 import { createEnemies, updateEnemies } from '../src/ai.js'
 import { createGame } from '../src/game.js'
 import { createRules } from '../src/rules.js'
-import { floorY } from '../src/terrain.js'
+import { crypt, floorY } from '../src/terrain.js'
 
 const data = JSON.parse(readFileSync(new URL('../public/catalogue.json', import.meta.url)))
 const rules = createRules(data)
@@ -220,4 +220,39 @@ test('un mage ne peut pas se retirer derrière la grille fermée', () => {
   advance(140)
   assert.ok(enemy.pos.z>=-10)
   assert.equal(enemy.pos.y,floorY(enemy.pos.z))
+})
+
+test('les trois adversaires poursuivent le héros dans les deux ailes de la crypte puis reviennent dans la cour', () => {
+  for (const kind of ['guard','mage','lord']) for (const side of [-1,1]) {
+    const {game,enemy,player,advance,damage,shots}=arena(kind)
+    game.open=kind==='lord'
+    enemy.aggro=true
+    const strikes=()=>damage.length+shots.length
+    player.set((crypt.start+crypt.end)/2,0,crypt.z+side*5)
+    advance(20*60)
+    assert.ok(strikes()>0,kind+' atteint la crypte')
+    assert.ok(enemy.pos.x>crypt.entry)
+    const before=strikes()
+    player.set(crypt.entry-1.2,0,crypt.z-side*5)
+    advance(20*60)
+    assert.ok(strikes()>before,kind+' rejoint la cour')
+    assert.ok(enemy.pos.x<crypt.start)
+  }
+})
+
+test('le mage ne tire pas à travers la façade, même si la cible se cache pendant sa préparation', () => {
+  const {enemy,player,advance,shots}=arena('mage')
+  enemy.pos.set(crypt.entry-2,0,crypt.z)
+  player.set(crypt.start+1,0,crypt.z)
+  advance(15)
+  assert.equal(enemy.action,'mage')
+  player.z+=5
+  advance(50)
+  assert.equal(shots.length,0)
+  enemy.action=null
+  enemy.attack=0
+  enemy.pos.set(crypt.entry-1,0,player.z)
+  advance(1)
+  assert.equal(enemy.action,null)
+  assert.ok(enemy.speed>0)
 })
