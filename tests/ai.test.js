@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Vector3 } from 'three'
 import { createEnemies, updateEnemies } from '../src/ai.js'
+import { createGame } from '../src/game.js'
 import { createRules } from '../src/rules.js'
 import { floorY } from '../src/terrain.js'
 
-const rules = createRules(JSON.parse(readFileSync(new URL('../public/catalogue.json', import.meta.url))))
+const data = JSON.parse(readFileSync(new URL('../public/catalogue.json', import.meta.url)))
+const rules = createRules(data)
 function arena(kind) {
   const damage=[], shots=[], effects=[]
   const enemies=createEnemies(rules)
@@ -72,6 +74,58 @@ test('le ralentissement prend fin et les gardes ne se superposent pas', () => {
   assert.ok(enemy.pos.distanceTo(second.pos)>.88)
 })
 
+for (const [action,label,windup] of [
+  ['guard','Frappe du garde',.75],
+  ['mage','Tir du mage',.91],
+  ['lord','Lame du seigneur',.81],
+  ['shock','Choc du seigneur',1.12],
+]) {
+  const kind=action==='shock'?'lord':action
+  test(`${label} après ${windup*1000} ms de préparation, à 65 % du geste`, () => {
+    for (const hz of [60,120]) {
+      const {game,enemy,player,damage,shots}=arena(kind)
+      game.open=true
+      if (action==='lord') enemy.strikes=1 // Alterner après le premier choc.
+      player.copy(enemy.pos)
+      player.z+=1.5
+      const frames=Math.ceil(windup*hz)
+      for (let i=1;i<frames;i++) updateEnemies(1/hz,game)
+      assert.equal(enemy.action,action)
+      assert.ok(enemy.attack<.65)
+      assert.equal(damage.length+shots.length,0)
+      updateEnemies(1/hz,game)
+      assert.ok(enemy.attack>=.65)
+      assert.equal(action==='mage'?shots.length:damage.length,1)
+    }
+  })
+
+  test(`${label} évitable par une roulade latérale`, () => {
+    const idle={x:0,z:0,yaw:0,attack:false}
+    function lostHp(hz,dodge) {
+      const game=createGame(data,{clear(){},emit(){}},{play(){}})
+      const enemy=game.enemies.find(e=>e.kind===kind)
+      game.enemies=[enemy]
+      game.open=true
+      if (action==='lord') enemy.strikes=1
+      enemy.pos.set(0,0,action==='mage'?-3:-1.5)
+      game.player.pos.set(0,0,0)
+      for (let i=0;i<1.5*hz;i++) {
+        // Attendre que le mage ait visé. En mêlée, réagir en fin de préparation.
+        if (dodge && (action==='mage'?game.shots.length:enemy.attack>=.56)) {
+          game.action(4,{...idle,x:1})
+          dodge=false
+        }
+        game.step(1/hz,idle)
+      }
+      return game.player.stats.maxHp-game.player.hp
+    }
+    for (const hz of [60,120]) {
+      assert.ok(lostHp(hz,false)>0)
+      assert.equal(lostHp(hz,true),0)
+    }
+  })
+}
+
 test('la frappe de mêlée est unique et son orientation reste verrouillée pendant l’armé', () => {
   const {enemy,advance,player,damage}=arena('guard')
   player.copy(enemy.pos)
@@ -80,9 +134,12 @@ test('la frappe de mêlée est unique et son orientation reste verrouillée pend
   assert.deepEqual(damage,[])
   advance(30)
   assert.deepEqual(damage,[enemy.damage])
-  advance(50)
+  advance(65)
+  assert.equal(enemy.strikes,2)
+  assert.ok(enemy.attack>0 && enemy.attack<.65)
   player.z-=3
   advance(50)
+  assert.ok(enemy.attack>=.65)
   assert.deepEqual(damage,[enemy.damage])
 })
 
@@ -93,7 +150,8 @@ test('le mage lance un projectile à distance et sa mort interrompt le suivant',
   advance(60)
   assert.deepEqual(shots,[enemy])
   assert.deepEqual(damage,[])
-  advance(100)
+  advance(120)
+  assert.equal(enemy.strikes,2)
   assert.ok(enemy.attack>0)
   enemy.hp=0
   advance(26)
@@ -119,13 +177,13 @@ test('le portail retient le seigneur, l’avertissement laisse le temps de sorti
   const {radius,duration}=effects[0].options
   assert.ok(duration>.8)
   player.z=enemy.pos.z+radius+.05
-  advance(49)
+  advance(Math.ceil(duration*60)-15)
   assert.equal(effects[1].type,'fire')
   assert.equal(effects[1].options.radius,radius)
   assert.deepEqual(effects[0].origin,effects[1].origin)
   assert.deepEqual(damage,[])
   player.z=enemy.pos.z+1.9
-  advance(105)
+  advance(120)
   assert.deepEqual(damage,[enemy.damage])
 })
 

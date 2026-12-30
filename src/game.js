@@ -16,7 +16,8 @@ export function createGame(data,fx,sound,notify=()=>{}) {
   const rules=createRules(data)
   const g={rules,fx,sound,player:null,step,action,reset,equip,hurt,shootMage,pickup}
   let p, swing, recover, targetYaw, rollDir, endTime
-  function reset(inherit=false) {
+  function reset(nextCycle=false) {
+    const inherit=nextCycle && g.result==='victory'
     const last=p
     const round=inherit?g.round+1:1
     p={
@@ -44,6 +45,8 @@ export function createGame(data,fx,sound,notify=()=>{}) {
     if(!silent)sound.play('equip')
   }
   function pickup(range=2.9) {
+    // La récompense du seigneur doit rester le dernier objet du sac.
+    if(g.result)return false
     let best=null
     for(const l of g.loot){
       const d=dist(l.pos,p.pos)
@@ -66,7 +69,7 @@ export function createGame(data,fx,sound,notify=()=>{}) {
       sound.play('defeat')
     }
   }
-  function hit(e,damage,kind) {
+  function hit(e,damage,kind,color) {
     if(e.hp<=0||g.result||(!g.open&&e.kind==='lord'))return
     const crit=Math.random()<p.stats.crit
     const amount=round(damage*(crit?1.75:1))
@@ -78,7 +81,7 @@ export function createGame(data,fx,sound,notify=()=>{}) {
     }
     g.shake=max(g.shake,crit?.051:.028)
     const center=up(e.pos,e.kind==='lord'?1.85:1.1)
-    fx.emit('impact',center,{color:crit?0xffef8b:0xff965f})
+    fx.emit('impact',center,{color:color??(crit?0xffef8b:0xff965f)})
     notify('damage',{pos:center,amount,crit})
     if(e.hp)return
     g.kills++
@@ -105,6 +108,33 @@ export function createGame(data,fx,sound,notify=()=>{}) {
     }
   }
   function available(e) {return e.hp>0 && (g.open||e.kind!=='lord')}
+  function slash() {
+    const finisher=p.combo===2
+    const radius=finisher?3.19:2.85
+    const {effect}=p.bag[p.equipped]
+    let connected=false
+    fx.emit('slash',p.pos,{yaw:p.yaw,combo:p.combo,radius})
+    for(const e of g.enemies){
+      if(g.result)break
+      if(!available(e)||dist(e.pos,p.pos)>radius+(e.kind==='lord'?.56:0))continue
+      if(cos(toward(p.pos,e.pos)-p.yaw)<=-.19)continue
+      connected=true
+      const damage=p.stats.damage*(finisher?1.62:1)
+      if(effect?.id==='execute' && e.hp<=e.maxHp*effect.threshold){
+        hit(e,damage*(1+effect.bonus),'slash',0xff4932)
+      }else if(effect?.id==='slow'){
+        e.slow=max(e.slow,effect.duration)
+        hit(e,damage,'slash',0x79daff)
+      }else{
+        hit(e,damage,'slash')
+      }
+    }
+    // Un même geste peut toucher plusieurs cibles et ne rend le bonus qu’une fois.
+    if(connected && finisher && effect?.id==='mana'){
+      p.mp=min(p.stats.maxMp,p.mp+effect.mana)
+      fx.emit('impact',up(p.pos,1),{color:0x729aff})
+    }
+  }
   function nearest(radius,view,limit=-1) {
     let best=null,score=Infinity
     for(const e of g.enemies){
@@ -217,12 +247,7 @@ export function createGame(data,fx,sound,notify=()=>{}) {
         p.attack+=dt/swing.duration
         if(!swing.done&&p.attack>=.38) {
           swing.done=true
-          const radius=p.combo===2?3.19:2.85
-          fx.emit('slash',p.pos,{yaw:p.yaw,combo:p.combo,radius})
-          for(const e of g.enemies){
-            if(!available(e)||dist(e.pos,p.pos)>radius+(e.kind==='lord'?.56:0))continue
-            if(cos(toward(p.pos,e.pos)-p.yaw)>-.19)hit(e,p.stats.damage*(p.combo===2?1.62:1),'slash')
-          }
+          slash()
         }
         if(p.attack>=1){swing=null;p.attack=0}
       }

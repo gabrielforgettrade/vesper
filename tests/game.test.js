@@ -180,6 +180,111 @@ test('courir tout droit ne permet ni de franchir la grille fermée ni de blesser
   assert.equal(boss.aggro,false)
 })
 
+// Des gardes assez robustes pour mesurer tout un combo sans gain de niveau.
+function melee(index,rarity=3,targets=1) {
+  const s=session()
+  const {game,p,events,until}=s
+  const weapon=game.rules.rollWeapon(1,rarity,index)
+  p.bag.push(weapon)
+  game.equip(1)
+  p.mp=0
+  const guards=game.enemies.slice(0,targets)
+  guards.forEach((e,i)=>{
+    e.pos.set(i,0,p.pos.z-1.5)
+    e.maxHp=1000
+    e.hp=400
+  })
+  function strike(){
+    const before=events.length
+    until(()=>events.length>before && events.at(-1).name==='damage',{...idle,attack:true})
+    return events.at(-1).value.amount
+  }
+  return {...s,guard:guards[0],strike}
+}
+
+test('les 24 combinaisons en mêlée réservent chaque effet à sa famille légendaire', t => {
+  t.mock.method(Math,'random',()=>.99)
+  for(let index=0;index<6;index++)for(let rarity=0;rarity<4;rarity++){
+    const {game,p,guard,strike}=melee(index,rarity)
+    const family=rarity===3?p.weapon:null
+    const multiplier=family==='axe'?1.3:1
+    assert.equal(strike(),Math.round(p.stats.damage*multiplier))
+    assert.equal(guard.slow>0,family==='mace')
+    assert.ok(Math.abs(p.mp-4-game.time*5.4)<1e-8)
+    strike()
+    assert.ok(Math.abs(p.mp-8-game.time*5.4)<1e-8)
+    assert.equal(strike(),Math.round(p.stats.damage*1.62*multiplier))
+    const mana=12+game.time*5.4+(family==='sword'?10:0)
+    assert.ok(Math.abs(p.mp-mana)<1e-8)
+  }
+})
+
+test('le troisième coup d’épée rend le bonus une seule fois, au contact et dans la limite du mana', t => {
+  t.mock.method(Math,'random',()=>.99)
+  const {game,p,strike}=melee(0,3,2)
+  strike()
+  strike()
+  strike()
+  assert.ok(Math.abs(p.mp-(6*4+10+game.time*5.4))<1e-8)
+  p.mp=p.stats.maxMp-1
+  strike()
+  strike()
+  strike()
+  assert.equal(p.mp,p.stats.maxMp)
+
+  const miss=session()
+  miss.p.bag.push(miss.game.rules.rollWeapon(1,3,3))
+  miss.game.equip(1)
+  miss.p.mp=0
+  miss.until(()=>miss.p.combo===2 && miss.p.attack>.5,{...idle,attack:true})
+  assert.ok(Math.abs(miss.p.mp-miss.game.time*5.4)<1e-8)
+})
+
+test('la hache évalue les PV avant le coup, applique le bonus avant l’arrondi et épargne les sorts', t => {
+  t.mock.method(Math,'random',()=>0)
+  const {game,p,guard,strike}=melee(4)
+  guard.hp=401
+  assert.equal(strike(),Math.round(p.stats.damage*1.75))
+  assert.equal(strike(),Math.round(p.stats.damage*1.3*1.75))
+  p.mp=p.stats.maxMp
+  const hp=guard.hp
+  game.action(3,idle)
+  assert.equal(hp-guard.hp,Math.round(game.rules.spells[2].damage*1.75))
+})
+
+test('le marteau rafraîchit le ralentissement sans cumul et ne raccourcit pas la nova', t => {
+  t.mock.method(Math,'random',()=>.99)
+  const {game,p,guard,strike,advance}=melee(5)
+  strike()
+  strike()
+  assert.ok(Math.abs(guard.slow-(1.5-dt))<1e-8)
+  p.mp=p.stats.maxMp
+  game.action(2,idle)
+  const start=game.time
+  strike()
+  assert.ok(Math.abs(guard.slow-(3.5-game.time+start))<1e-8)
+  advance(220)
+  assert.equal(guard.slow,0)
+  game.equip(0)
+  strike()
+  assert.equal(guard.slow,0)
+})
+
+test('le butin au sol ne remplace pas la récompense lors du coup de grâce', () => {
+  const {game,p}=session()
+  const boss=game.enemies.find(e=>e.kind==='lord')
+  game.open=true
+  game.kills=6
+  boss.pos.set(0,0,p.pos.z-1.5)
+  boss.hp=1
+  game.loot.push({pos:p.pos.clone(),weapon:game.rules.rollWeapon(1,2,2)})
+  game.action(3,idle)
+  assert.equal(game.result,'victory')
+  assert.equal(game.pickup(),false)
+  assert.equal(p.bag.length,2)
+  assert.equal(p.bag.at(-1).rarity,3)
+})
+
 // Le pilote n'écrit jamais dans l'état de jeu. Il avance vers le monstre
 // accessible le plus proche et utilise les mêmes commandes que le joueur.
 function play(game) {
@@ -230,4 +335,53 @@ test('du pont au seigneur, la victoire donne une arme légendaire utilisable dan
   assert.equal(game.kills,0)
   const boss=game.enemies.find(e=>e.kind==='lord')
   assert.ok(boss.hp>oldBoss.hp && boss.damage>oldBoss.damage)
+})
+
+test('chaque légendaire équipée et son effet traversent deux victoires, puis disparaissent à la défaite', t => {
+  let draw
+  t.mock.method(Math,'random',()=>draw)
+  for(let index=0;index<6;index++){
+    // Viser successivement les six tirages de butin du seigneur.
+    draw=(index+.5)/6
+    const {game,advance,until}=session()
+    play(game)
+    assert.equal(game.result,'victory')
+    advance(75)
+    const first=game.player
+    const reward=first.bag.at(-1)
+    assert.deepEqual(reward,game.rules.rollWeapon(first.level,3,index))
+    game.equip(first.bag.length-1)
+    game.reset(true)
+    const second=game.player
+    assert.deepEqual(second.bag,[reward])
+    assert.equal(second.bag[0].effect.id,['mana','execute','slow'][index%3])
+    assert.deepEqual(second.stats,first.stats)
+
+    // Au deuxième cycle, garder cette arme malgré un nouveau butin différent.
+    draw=((index+1)%6+.5)/6
+    play(game)
+    assert.equal(game.result,'victory')
+    assert.equal(game.kills,7)
+    assert.equal(game.damageDealt,game.enemies.reduce((sum,e)=>sum+e.maxHp,0))
+    assert.ok(second.level>first.level && second.stats.damage>first.stats.damage)
+    assert.equal(second.bag.at(-1).rarity,3)
+    assert.notEqual(second.bag.at(-1).id,reward.id)
+    advance(75)
+    game.reset(true)
+    const third=game.player
+    assert.equal(game.round,3)
+    assert.equal(third.level,second.level)
+    assert.equal(third.xp,second.xp)
+    assert.deepEqual(third.bag,[reward])
+    assert.equal(third.bag[third.equipped].effect,reward.effect)
+    assert.deepEqual(third.stats,second.stats)
+
+    until(()=>game.result==='defeat',forward)
+    advance(75)
+    game.reset(true)
+    assert.equal(game.round,1)
+    assert.equal(game.player.level,1)
+    assert.equal(game.player.xp,0)
+    assert.deepEqual(game.player.bag,[game.rules.rollWeapon()])
+  }
 })

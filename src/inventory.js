@@ -45,25 +45,39 @@ function weaponIcon({kind,id}) {
 }
 
 const stats=[
-  ['damage','Dégâts par coup', n=>n],
-  ['cooldown','Délai entre les coups', n=>n.toLocaleString('fr-FR',{maximumFractionDigits:3})+' s'],
-  ['crit','Chance de critique', n=>Math.round(n*100)+' %'],
-  ['leech','Vol de vie', n=>n+' PV'],
+  ['damage','Dégâts par coup', n=>n, ''],
+  ['cooldown','Délai entre les coups', n=>Math.round(n*1000)/1000, ' s'],
+  ['crit','Chance de critique', n=>Math.round(n*100), ' %'],
+  ['leech','Vol de vie', n=>n, ' PV'],
 ]
 function comparison(before,after,active) {
   return `<table>
-    ${active?'':`<thead><tr><th scope="col">Attribut</th><th scope="col">Équipée</th><th scope="col">Choisie</th></tr></thead>`}
-    <tbody>${stats.map(([key,label,format])=>{
-      const a=before[key], b=after[key], better=key==='cooldown'?b<a:b>a
-      const change=active || a===b?'':better?'vi-up':'vi-down'
+    ${active?'':`<thead><tr><th scope="col">Attribut</th><th scope="col">Équipée</th><th scope="col">Choisie</th><th scope="col">Écart</th></tr></thead>`}
+    <tbody>${stats.map(([key,label,value,unit])=>{
+      const a=value(before[key]), b=value(after[key]), delta=b-a
+      const better=key==='cooldown'?delta<0:delta>0
+      const change=delta===0?'':better?'vi-up':'vi-down'
+      const deltaUnit=key==='crit'?(Math.abs(delta)===1?' pt':' pts'):unit
+      const diff=delta===0?'—':(delta>0?'+':'−')+Math.abs(delta).toLocaleString('fr-FR')+deltaUnit
       return `<tr><th scope="row">${label}</th>
-        ${active?'':`<td>${format(a)}</td>`}
-        <td class="${change}">${change?(b>a?'↑ ':'↓ '):''}${format(b)}</td></tr>`
+        ${active?'':`<td>${a.toLocaleString('fr-FR')}${unit}</td>`}
+        <td class="vi-value">${b.toLocaleString('fr-FR')}${unit}</td>
+        ${active?'':`<td class="${change}">${diff}</td>`}</tr>`
     }).join('')}</tbody></table>`
+}
+
+function effectNote(effect,label) {
+  const note=document.createElement('div')
+  note.className='vi-effect'
+  const title=document.createElement('b')
+  title.textContent=label+' · '+effect.name
+  note.append(title,' ',effect.description)
+  return note
 }
 
 export function inventory(host,game,close) {
   const p=game.player
+  const victory=game.result==='victory'
   const ratio=(n,max)=>Math.max(0, Math.min(n/max,1))*100
   const meter=(n,max,type)=>`<div class="vi-meter vi-${type}"><i style="width:${ratio(n,max)}%"></i></div>`
   host.innerHTML=`
@@ -94,14 +108,14 @@ export function inventory(host,game,close) {
           <div class="vi-bank">
             <div class="vi-pair"><h3>Armes</h3><span>${p.bag.length} / 8</span></div>
             <div class="vi-slots" role="group" aria-label="Armes ramassées"></div>
-            <div class="vi-hand"></div>
+            <div class="vi-hand" aria-live="polite"></div>
           </div>
           <div class="vi-detail" aria-live="polite"></div>
         </div>
-        <footer>
+        ${victory?'':`<footer>
           <span>Butin automatique <span class="vi-hint">au contact </span><span class="vi-keys">ou <kbd>E</kbd><span class="vi-hint"> à proximité</span></span></span>
           <span><kbd>R</kbd> Potion <span class="vi-hint">de soin · </span>+70 PV</span>
-        </footer>
+        </footer>`}
       </div>
     </section>`
   const el=selector=>host.querySelector('.vi-'+selector)
@@ -109,12 +123,15 @@ export function inventory(host,game,close) {
   const slots=el('slots')
   function select(i) {
     const w=p.bag[i],current=p.bag[p.equipped],active=i===p.equipped
+    const latest=i===p.bag.length-1 && !active
+    const source=victory?'Récompense':'Dernier butin'
+    const kept=w.effect?.id===current.effect?.id
     const detail=el('detail')
     detail.style.setProperty('--vi-tone',colors[w.rarity])
     detail.innerHTML=`
       <div class="vi-weapon">
         <div class="vi-halo">${weaponIcon(w)}</div>
-        <div><div class="vi-rarity">${qualities[w.rarity]}</div><h3></h3></div>
+        <div><div class="vi-rarity">${qualities[w.rarity]}${latest?' · '+source:''}</div><h3></h3></div>
       </div>
       ${comparison(p.stats,game.rules.stats(p.level,w),active)}
       <button class="vi-equip" type="button" ${active?'disabled':''}>${active?check+' Arme équipée':'Équiper'}</button>`
@@ -122,13 +139,17 @@ export function inventory(host,game,close) {
     slots.querySelectorAll('button').forEach((button,j)=>{
       button.setAttribute('aria-pressed',String(j===i))
       button.classList.toggle('vi-worn',j===p.equipped)
-      button.setAttribute('aria-label',button.title=p.bag[j].name+(j===p.equipped?' · Équipée':''))
+      const item=p.bag[j]
+      button.setAttribute('aria-label',button.title=item.name+' · '+qualities[item.rarity]+(j===p.equipped?' · Équipée':''))
     })
     const hand=el('hand')
-    hand.innerHTML='En main <b></b>'
+    hand.innerHTML=(victory?'Arme gardée au cycle suivant':'En main')+' <b></b>'
     hand.querySelector('b').textContent=current.name
     hand.style.setProperty('--vi-tone',colors[current.rarity])
-    el('equip').addEventListener('click',()=>{
+    if(current.effect&&!kept)hand.append(effectNote(current.effect,'Effet perdu'))
+    const equip=el('equip')
+    if(w.effect)equip.before(effectNote(w.effect,active?'Effet actif':kept?'Effet conservé':'Effet gagné'))
+    equip.addEventListener('click',()=>{
       game.equip(i)
       select(i)
       slots.children[i].focus({preventScroll:true})
@@ -145,5 +166,6 @@ export function inventory(host,game,close) {
     }
     slots.append(cell)
   }
-  select(p.equipped)
+  // Prévisualiser le dernier butin sans remplacer l’arme en main.
+  select(p.bag.length-1)
 }

@@ -54,6 +54,44 @@ test('les six armes ont quatre raretés et des dégâts par seconde comparables 
   assert.equal(names.size, 24)
 })
 
+test('seules les légendaires portent l’effet immuable de leur famille', () => {
+  const expected = {
+    sword: { id: 'mana', mana: 10 },
+    axe: { id: 'execute', threshold: .4, bonus: .3 },
+    mace: { id: 'slow', duration: 1.5 },
+  }
+  for (const [index, kind] of ['sword', 'axe', 'mace', 'sword', 'axe', 'mace'].entries()) {
+    for (let rarity = 0; rarity < 3; rarity++) {
+      assert.equal(rollWeapon(5, rarity, index).effect, null)
+    }
+    const weapon = rollWeapon(5, 3, index)
+    assert.equal(weapon.kind, kind)
+    const { name, description, ...parameters } = weapon.effect
+    assert.deepEqual(parameters, expected[kind])
+    assert.ok(name.trim() && description.trim())
+    assert.ok(Object.isFrozen(weapon.effect))
+    assert.equal(weapon.effect, rollWeapon(1, 3, (index + 3) % 6).effect)
+  }
+})
+
+test('les bonus de dégâts progressent à cadence comparable, y compris sur une arme conservée', () => {
+  for (let index = 0; index < 6; index++) {
+    const base = rollWeapon(1, 0, index)
+    for (const [rarity, bonus] of [0, 4, 9, 15].entries()) {
+      const kept = rollWeapon(1, rarity, index)
+      for (const level of [1, 3, 5, 10]) {
+        const found = rollWeapon(level, rarity, index)
+        const ranks = level - 1
+        const gain = weapon => (stats(level, weapon).damage - base.damage) * base.speed
+        // Un arrondi par bonus (arme, héros) coûte au plus un point au total.
+        assert.ok(Math.abs(gain(kept) - (bonus + 2 * ranks)) <= 1)
+        assert.ok(Math.abs(gain(found) - (bonus + 3 * ranks)) <= 1)
+        if (level > 1) assert.ok(found.damage > kept.damage)
+      }
+    }
+  }
+})
+
 test('les trois pouvoirs sont utilisables dès le premier niveau', () => {
   assert.deepEqual(spells.map(s => s.damage), [54, 36, 90])
   assert.ok(spells.reduce((sum, s) => sum + s.cost, 0) <= stats().maxMp)

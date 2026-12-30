@@ -16,6 +16,28 @@ const qualities = [
   { affix: '',               damage: 15, crit: .10, leech: 2 },
 ]
 
+const mana = 10, threshold = .4, bonus = .3, duration = 1.5
+const legendaryEffects = {
+  sword: Object.freeze({
+    id: 'mana', name: 'Flux', mana,
+    description: `Si le 3ᵉ coup du combo touche, +${mana} mana une seule fois, même sur plusieurs cibles.`,
+  }),
+  axe: Object.freeze({
+    id: 'execute', name: 'Exécution', threshold, bonus,
+    description: `+${bonus * 100} % de dégâts de mêlée si la cible a ${threshold * 100} % de ses PV ou moins.`,
+  }),
+  mace: Object.freeze({
+    id: 'slow', name: 'Entrave', duration,
+    description: `Ralentit les déplacements pendant ${duration.toLocaleString('fr-FR')} s. Seule la durée la plus longue compte.`,
+  }),
+}
+
+// Une arme lente frappe moins souvent. Pour un même gain par seconde,
+// chaque point de progression doit donc lui rapporter davantage par coup.
+function damageBonus(points, speed) {
+  return Math.round(points / speed)
+}
+
 function entry(list, id) {
   const row = list.find(item => item.id === id)
   if (!row) throw new Error(`Fiche SRD manquante pour « ${id} »`)
@@ -28,16 +50,17 @@ export function createRules(catalogue) {
   function rollWeapon(level = 1, rarity = 0, index = 0) {
     const base = weapons[index % weapons.length]
     const quality = qualities[rarity]
-    const hammer = base.kind === 'mace'
+    const legendary = rarity === 3
     return {
       id: base.id,
-      name: rarity === 3 ? base.title : base.name + quality.affix,
+      name: legendary ? base.title : base.name + quality.affix,
       kind: base.kind,
       rarity,
-      damage: 15 + 2 * base.mean + quality.damage + level - 1,
+      effect: legendary ? legendaryEffects[base.kind] : null,
+      damage: 15 + 2 * base.mean + damageBonus(quality.damage + level - 1, base.speed),
       speed: base.speed,
       crit: base.crit + quality.crit,
-      leech: quality.leech + (hammer ? 1 : 0),
+      leech: quality.leech + (base.kind === 'mace' ? 1 : 0),
     }
   }
 
@@ -46,7 +69,7 @@ export function createRules(catalogue) {
     return {
       maxHp: 120 + ranks * 20,
       maxMp: 80 + ranks * 10,
-      damage: weapon.damage + ranks * 2,
+      damage: weapon.damage + damageBonus(ranks * 2, weapon.speed),
       cooldown: .48 / weapon.speed,
       crit: weapon.crit,
       leech: weapon.leech,

@@ -11,11 +11,13 @@ const spawns = [
 const impact = .65
 const shockRadius = 4.25
 const {sin,cos,min,max,hypot,atan2} = Math
+// Délais en secondes. La préparation va jusqu’au contact ou au départ du
+// projectile. La récupération commence à la fin du geste.
 const attacks = {
-  guard: { duration:.95, recovery:.78, reach:2.17 },
-  mage:  { duration:1.16, recovery:1.42, reach:8.7 },
-  lord:  { duration:.98, recovery:.46, reach:3.08 },
-  shock: { duration:1.46, recovery:.53, reach:shockRadius },
+  guard: { windup:.75, recovery:.78, reach:2.17 },
+  mage:  { windup:.91, recovery:1.42, reach:8.7 },
+  lord:  { windup:.81, recovery:.46, reach:3.08 },
+  shock: { windup:1.12, recovery:.53, reach:shockRadius },
 }
 
 export function createEnemies(rules) {
@@ -143,7 +145,7 @@ export function updateEnemies(dt,game) {
         e.action=shock ? 'shock' : e.kind
         e.strikes++
         if(shock) {
-          fx.emit('warning',e.pos,{radius:shockRadius,duration:attacks.shock.duration*impact})
+          fx.emit('warning',e.pos,{radius:shockRadius,duration:attacks.shock.windup})
           sound.play('boss')
         } else if(e.kind==='mage') sound.play('cast')
       } else {
@@ -154,7 +156,7 @@ export function updateEnemies(dt,game) {
     }
     const move=attacks[e.action]
     const prev=e.attack
-    e.attack=min(1,prev+dt/move.duration)
+    e.attack=min(1,prev+dt*impact/move.windup)
     if(prev<impact && e.attack>=impact) resolve(e,game,d,dx,dz)
     if(e.attack===1) {
       e.cooldown=move.recovery
