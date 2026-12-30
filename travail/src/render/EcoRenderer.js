@@ -1,0 +1,248 @@
+import * as THREE from 'three';
+
+// Mode de secours pour les machines sans accélération WebGL matérielle.
+// Le sol, les murs et les obstacles reprennent les volumes de la physique.
+// Les personnages, armes, dépôts et marquages restent ceux du jeu.
+const ACTORS = new Set(['hero', 'bestiary', 'loot', 'combat:ground', 'combat:fx',
+  'combat:numbers', 'decals:telegraphs', 'decals:contact', 'vfx', 'director.shrines']);
+
+function stone(floor) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const ctx = cv.getContext('2d');
+  let seed = floor ? 119 : 1197;
+  const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+  const h = floor ? 64 : 32;
+  ctx.fillStyle = '#161621';
+  ctx.fillRect(0,0,256,256);
+  for (let row = 0; row < 256/h; row++) {
+    const y = row*h;
+    for (let col = 0; col < 4; col++) {
+      const x = col*64-(row % 2)*32;
+      const hue = 222 + rand()*16;
+      const lum = (floor ? 41 : 32) + rand()*11;
+      for (const left of [x, x+256]) {
+        ctx.fillStyle = 'hsl('+hue+' 10% '+lum+'%)';
+        ctx.fillRect(left+1,y+1,62,h-2);
+        ctx.fillStyle = '#ece7ce45';
+        ctx.fillRect(left+2,y+1,60,1);
+        ctx.fillStyle = '#08081680';
+        ctx.fillRect(left+1,y+h-3,62,2);
+      }
+    }
+  }
+  for (let i=0; i<10500; i++) {
+    ctx.fillStyle = rand() < 0.5 ? '#16122125' : '#ffefcf18';
+    ctx.fillRect(rand()*256,rand()*256,rand()*4+1,rand()*2+1);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function masonry(floor) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      tiles: {value:stone(floor)},
+      fires: {value:Array.from({length:4}, () => new THREE.Vector3(500,-500,500))},
+      player: {value:new THREE.Vector3()},
+      ember: {value:0},
+    },
+    vertexShader: `
+      varying vec3 vPos;
+      varying vec3 vNormalW;
+      void main() {
+        vec4 p = modelMatrix * instanceMatrix * vec4(position,1.);
+        vPos = p.xyz;
+        vNormalW = normal;
+        gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader: `
+      uniform sampler2D tiles;
+      uniform vec3 fires[4], player;
+      uniform float ember;
+      varying vec3 vPos;
+      varying vec3 vNormalW;
+      void main() {
+        vec3 n = vNormalW;
+        vec2 t = abs(n.y) > 0.5 ? vPos.xz : vec2(abs(n.x) > 0.5 ? vPos.z : vPos.x, vPos.y);
+        vec3 albedo = texture2D(tiles, t * 0.34).rgb;
+        vec3 light = mix(vec3(.25,.31,.51), vec3(.51,.23,.21),ember) * (.70 + .30 * n.y);
+        vec3 d = player - vPos;
+        light += vec3(.76,.87,1.) * (2.3 / (1. + dot(d,d)));
+        for (int i=0; i<4; ++i) {
+          vec3 v = fires[i] - vPos;
+          light += vec3(1.,.49,.18) * (5.5 / (1. + dot(v,v))) * (.68 + .32 * dot(normalize(v),n));
+        }
+        vec3 mist = mix(vec3(.018,.021,.044), vec3(.075,.017,.012),ember);
+        gl_FragColor = vec4(mix(light * albedo, mist, smoothstep(10.,37.,distance(vPos,cameraPosition))), 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  return material;
+}
+
+export class EcoRenderer {
+  constructor(engine) {
+    this.engine = engine;
+    this.world = new THREE.Scene();
+    this.actorMaterials = new WeakMap();
+    this.geometry = new THREE.BoxGeometry();
+    this.floor = masonry(true);
+    this.wall = masonry(false);
+    this.iron = new THREE.MeshMatcapMaterial({color:0xb48554});
+    this.flame = new THREE.MeshBasicMaterial({color:0xffbc51});
+    this.light = new THREE.OctahedronGeometry();
+    this.sky = new THREE.Color(0x202239);
+    this.fog = new THREE.Fog(0x202239, 14, 38);
+    this.mask = null;
+  }
+
+  _layout(dungeon, physics) {
+    for (const mesh of this.world.children) mesh.dispose();
+    this.world.clear();
+    this.mask = dungeon.navMask;
+    this.arena = dungeon.mode === 'arena';
+    this.sky.set(this.arena ? 0x461e19 : 0x202239);
+    this.fog.color.copy(this.sky);
+    const floor = [], walls = [], trim = [], flames = [];
+    const box = (arr,x,y,z,w,h,d) => {
+      arr.push(new THREE.Matrix4().makeScale(w,h,d).setPosition(x,y,z));
+    };
+    const y = dungeon.floorY;
+    box(floor,0,y-0.18,0,140,0.30,140);
+    // Sur la grille, marches et autel sont des obstacles de pleine hauteur.
+    // Conserver leur emprise au sol, avec une silhouette basse côté caméra.
+    const altar = this.arena ? null : dungeon._altar;
+    for (const b of physics.world.boxes) {
+      const x = (b.minX+b.maxX)*0.5, z = (b.minZ+b.maxZ)*0.5;
+      const w = b.maxX-b.minX, d = b.maxZ-b.minZ;
+      const dais = altar && b.kind === 0 && Math.abs(x-altar.x) < 3.6 &&
+        z >= altar.z-1.5 && z <= altar.z+2.8 && w <= 5 && d <= 5;
+      if (dais) {
+        box(walls,x,y+0.05,z,w,0.26,d);
+        continue;
+      }
+      const h = b.maxY-b.minY;
+      box(walls,x,b.minY+h/2,z,w,h,d);
+      if (b.kind === 0 && (w>1 || d>1)) {
+        box(trim,x,y+0.28,z,w+0.032,0.075,d+0.032);
+        box(trim,x,y+3.72,z,w+0.032,0.12,d+0.032);
+      }
+    }
+    if (altar) {
+      const {x,z} = altar;
+      for (let i=0; i<3; i++) {
+        box(walls,x,y+0.23+i*0.14,z+0.60-i*0.16,4.7-i*0.28,0.16,3.5-i*0.32);
+      }
+      box(walls,x,y+1.04,z,2.8,0.84,1.15);
+      box(walls,x,y+1.53,z,3.15,0.18,1.42);
+      box(trim,x,y+1.42,z,3.05,0.07,1.36);
+      for (let i=-4; i<=4; i++) {
+        const h=0.12+(4-Math.abs(i))*0.09;
+        box(trim,x+i*0.26,y+1.0,z+0.59,0.06,h,0.05);
+        box(flames,x+i*0.26,y+1.78+h,z,0.055,0.11,0.055);
+        box(trim,x+i*0.26,y+1.67+h/2,z,0.065,h+0.1,0.065);
+      }
+    }
+    this.torches = dungeon._torches.map(t=>t.position.clone());
+    if (!this.torches.length) {
+      for (let i=0; i<8; i++) {
+        const a = i * Math.PI / 4;
+        this.torches.push(new THREE.Vector3(10*Math.cos(a), y+1.35, 10*Math.sin(a)));
+      }
+    }
+    for (const p of this.torches) {
+      if (altar && Math.abs(p.z-altar.z-2.1) < 0.2 && Math.abs(Math.abs(p.x-altar.x)-2.9) < 0.2) {
+        box(walls,p.x,y+0.60,p.z,0.56,1.24,0.56);
+        box(trim,p.x,y+1.22,p.z,0.68,0.1,0.68);
+        box(walls,p.x,y+1.34,p.z,0.77,0.18,0.77);
+        box(flames,p.x,y+1.63,p.z,0.32,0.58,0.32);
+      }
+      box(trim,p.x,p.y-0.34,p.z,0.11,0.65,0.11);
+      box(trim,p.x,p.y-0.10,p.z,0.24,0.09,0.24);
+      box(flames,p.x,p.y+0.10,p.z,0.12,0.28,0.12);
+    }
+    for (const [list,mat] of [[walls,this.wall],[floor,this.floor],[trim,this.iron],[flames,this.flame]]) {
+      if (!list.length) continue;
+      const batch = new THREE.InstancedMesh(mat === this.flame ? this.light : this.geometry,mat,list.length);
+      list.forEach((m,i)=>batch.setMatrixAt(i,m));
+      this.world.add(batch);
+    }
+  }
+
+  _material(src) {
+    if (!src.isMeshStandardMaterial) return src;
+    let fast = this.actorMaterials.get(src);
+    if (!fast) {
+      const enemy = src.name.includes(':');
+      fast = new THREE.MeshMatcapMaterial({
+        vertexColors:!enemy && src.vertexColors, map:enemy ? null : src.map, side:src.side,
+        transparent:src.transparent, depthWrite:src.depthWrite, alphaTest:src.alphaTest,
+      });
+      const release = () => {
+        fast.dispose();
+        src.removeEventListener('dispose',release);
+        this.actorMaterials.delete(src);
+      };
+      src.addEventListener('dispose',release);
+      this.actorMaterials.set(src,fast);
+    }
+    fast.opacity = src.opacity;
+    fast.color.copy(src.color).multiplyScalar(2.0);
+    if (src.name.endsWith(':core')) fast.color.set(0xff6c32);
+    if (src.name.endsWith(':plate')) fast.color.set(0xb9915b);
+    if (src.name.endsWith(':char')) fast.color.set(0x73504c);
+    return fast;
+  }
+
+  render() {
+    const e=this.engine, r=e.renderer, scene=e.scene, d=e.get('dungeon');
+    if (this.mask !== d.navMask || !this.world.children.length) this._layout(d,e.get('physics'));
+    const player = e.get('hero').position;
+    this.torches.sort((a,b)=>a.distanceToSquared(player)-b.distanceToSquared(player));
+    for (const mat of [this.floor,this.wall]) {
+      const u=mat.uniforms;
+      u.ember.value = this.arena ? 1 : 0;
+      u.player.value.copy(player).y += 1.6;
+      u.fires.value.forEach((v,i)=>this.torches[i] ? v.copy(this.torches[i]) : v.set(500,-500,500));
+    }
+    const bg=scene.background, fog=scene.fog, clear=r.autoClear, shadows=r.shadowMap.enabled;
+    const hidden=[], replaced=[];
+    const color=r.getClearColor(new THREE.Color()), alpha=r.getClearAlpha();
+    try {
+      r.setRenderTarget(null);
+      r.autoClear=false;
+      r.shadowMap.enabled=false;
+      r.setClearColor(this.sky,1);
+      r.clear();
+      r.render(this.world,e.camera);
+      scene.background=null;
+      scene.fog=this.fog;
+      for (const o of scene.children) {
+        if (!o.visible) continue;
+        if (!ACTORS.has(o.name)) {
+          hidden.push(o);
+          o.visible=false;
+          continue;
+        }
+        o.traverseVisible(m=>{
+          if (!m.isMesh) return;
+          const old=m.material;
+          const mat=Array.isArray(old) ? old.map(x=>this._material(x)) : this._material(old);
+          if (old !== mat) { replaced.push([m,old]); m.material=mat; }
+        });
+      }
+      r.render(scene,e.camera);
+    } finally {
+      for (const o of hidden) o.visible=true;
+      for (const [o,material] of replaced) o.material=material;
+      scene.background=bg;
+      scene.fog=fog;
+      r.setClearColor(color,alpha);
+      r.autoClear=clear;
+      r.shadowMap.enabled=shadows;
+    }
+  }
+}

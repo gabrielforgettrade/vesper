@@ -1,0 +1,533 @@
+import { campaignReady } from '../game/Scenarios.js';
+import { createArchives } from './Archives.js';
+import { openSave } from './Sauvegarde.js';
+import { rarityInfo } from '../game/Items.js';
+import { renderArsenal } from './Arsenal.js';
+import { GIFTS, giftById, giftBonus } from './Dons.js';
+import { renderVictory } from './Bilan.js';
+import { ACTIONS } from './Commandes.js';
+import { itemName, number, RANK } from './ObjetsFr.js';
+import { renderRefuge } from './Refuge.js';
+import { fiche, prime } from './Talents.js';
+import './partie.css';
+
+// Comparer les valeurs du personnage après plafonds et arrondis.
+function previewText(gift, before, after) {
+  const values = stat => number(before[stat]) + ' → ' + number(after[stat]);
+  const range = d => number(d.damage.min) + '–' + number(d.damage.max);
+  if (gift.id === 'aid') return 'Vie maximale · ' + values('lifeMax');
+  if (gift.id === 'fang') return 'Critique · ' + values('critChance') + ' %' +
+    (after.critChance === 100 ? ' (plafond)' : '');
+  return 'Dégâts · ' + range(before) + ' → ' + range(after);
+}
+
+const node = (parent,tag,text,cls) => {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  parent.append(el);
+  return el;
+};
+function button(parent,text,action,cls) {
+  const el = node(parent,'button',text,cls);
+  el.type = 'button';
+  el.addEventListener('click',action);
+  return el;
+}
+
+// Les scènes de capture du jeu amont restent indépendantes de la partie.
+export function installVesper(engine, applyScenario) {
+  const loot = engine.get('loot');
+  const hero = engine.get('hero');
+  const progress = loot?.progression;
+  const archives = createArchives(loot);
+  const strip = node(document.body,'aside',null,'vv-bar');
+  // Un clic sur la barre ne doit pas transformer l’esquive suivante en
+  // seconde activation du bouton. Tab conserve la navigation native.
+  strip.addEventListener('mousedown', event => {
+    if (event.button === 0 && event.target.closest('button')) event.preventDefault();
+  });
+  const title = node(strip,'strong','Le serment des cendres');
+  const goal = node(strip,'div');
+  goal.setAttribute('aria-live','polite');
+  const nav = node(strip,'nav');
+  const panel = node(document.body,'dialog',null,'vv-panel');
+  panel.setAttribute('aria-labelledby','vv-heading');
+  let kills = 0, changing = false, selected = null, sort = 'rarity';
+  let rewardFailed = false;
+  const rewardError = 'Attribution interrompue. Sauvegarde suspendue. Recharge pour reprendre la dernière partie enregistrée, si disponible.';
+  let pausedByUs = false, arenaFailed = false;
+  const off = [];
+  const storage = openSave();
+  const notice = node(strip, 'small', null, 'vv-notice');
+  notice.setAttribute('role','status');
+  let choosing = !!storage.saved, temporary = false, dirty = false, timer = null;
+
+  const unavailable = 'Un module de jeu est indisponible. Sauvegarde suspendue.';
+  function modulesReady() {
+    return campaignReady(engine) && loot.progression === progress;
+  }
+  function saveNotice() {
+    notice.textContent = rewardFailed ? rewardError : temporary ? 'Partie temporaire · sans sauvegarde'
+      : storage.message || (!modulesReady() ? unavailable : '');
+    notice.hidden = !notice.textContent;
+  }
+  function saveLabel() {
+    if (rewardFailed) return rewardError;
+    if (temporary) return 'Partie temporaire. La sauvegarde existante est protégée.';
+    if (storage.message) return storage.message;
+    if (!modulesReady()) return unavailable;
+    if (arenaFailed) return 'La sauvegarde est suspendue jusqu’à la fin du passage.';
+    return storage.savedAt ? 'Dernière sauvegarde locale · ' + new Date(storage.savedAt).toLocaleString('fr-CA')
+      : 'Sauvegarde automatique après un gain ou un changement d’équipement.';
+  }
+  function canWrite() {
+    return !choosing && !temporary && !changing && !arenaFailed && !rewardFailed && !storage.blocked &&
+      modulesReady() && !engine.vesperKeepGear &&
+      (engine.scenario?.name === 'dungeon' || engine.scenario?.name === 'boss');
+  }
+  function saveNow() {
+    clearTimeout(timer);
+    timer = null;
+    if (!canWrite()) { saveNotice(); return false; }
+    const ok = storage.write(loot, {zone:engine.scenario.name, kills, won:engine.vesperVictory, blessing:engine.vesperBlessing});
+    dirty = !ok;
+    saveNotice();
+    return ok;
+  }
+  function saveLater(urgent = false) {
+    if (!canWrite()) return;
+    dirty = true;
+    // Le directeur peut encore compléter les dépôts pendant « death ».
+    // Attendre la fin de cette pile d’appels avant de figer leur compteur.
+    if (urgent) { queueMicrotask(flush); return; }
+    // Regrouper les pièces et les matériaux ramassés à la même attaque.
+    if (timer === null) timer = setTimeout(saveNow, 450);
+  }
+  function flush() { if (dirty) saveNow(); }
+  function onVisibility() {
+    if (!document.hidden) return;
+    flush();
+    if (!engine.paused && !choosing && !changing && !panel.open && !archives.visible) help();
+  }
+
+  function pause() {
+    const shouldPause = changing || panel.open || archives.visible;
+    if (shouldPause && !engine.paused) {
+      pausedByUs = true;
+      engine.paused = true;
+      engine.input.reset();
+    } else if (!shouldPause && pausedByUs) {
+      engine.input.reset();
+      engine.paused = pausedByUs = false;
+    }
+  }
+  function close() {
+    if (choosing || arenaFailed) return;
+    if (panel.open) panel.close();
+    pause();
+  }
+  function page(label) {
+    panel.replaceChildren();
+    const top = node(panel,'header');
+    const header = node(top,'h2',label);
+    header.id = 'vv-heading';
+    if (!choosing && !arenaFailed) button(top,'Fermer  ×',close).disabled = changing;
+    if (!panel.open) panel.showModal();
+    else {
+      panel.scrollTop = 0;
+      top.querySelector('button:enabled')?.focus({preventScroll:true});
+    }
+    pause();
+  }
+  function quest() {
+    const arena = engine.scenario?.name === 'boss';
+    const won = engine.vesperVictory;
+    const gift = giftById(engine.vesperBlessing);
+    const rewards = loot?.pendingRewards?.length ?? 0;
+    const recovery = rewards ? ' · ' + rewards + (rewards === 1 ? ' relique' : ' reliques') + ' à ramasser avec G' : '';
+    title.textContent = rewardFailed ? 'Butin incomplet' : won ? 'Le serment est tenu' : arena ? 'Le dernier veilleur' : 'Le serment des cendres';
+    const objective = rewardFailed ? 'Reprise nécessaire'
+      : arenaFailed ? 'Passage interrompu · B pour réessayer'
+      : won ? 'Victoire'
+      : arena ? 'Vaincre le Seigneur des cendres' + (gift ? ' · ' + gift.name : '')
+      : kills >= 6 ? 'Le sceau est ouvert · B pour entrer'
+      : 'Vaincre les sentinelles · ' + kills + ' / 6';
+    const r = progress?.refuge;
+    if (r?.cible && !arena && !rewardFailed) {
+      title.textContent = r.vaincu ? 'Ossuaire · Forge ouverte avec M' : 'Écho de ' + fiche('cible',r.cible).name;
+    }
+    goal.textContent = objective + recovery;
+    passage.hidden = rewardFailed || (!won && !arenaFailed && (arena || kills < 6));
+    passage.textContent = won ? 'Bilan · B' : arenaFailed ? 'Réessayer · B' : 'Choisir le don · B';
+  }
+  function updatePotions() {
+    if (!progress) { potionButton.hidden = true; return; }
+    const {count, max} = progress.potions;
+    potionButton.textContent = 'Soin · H ' + count + '/' + max;
+    potionButton.setAttribute('aria-label', 'Boire une potion avec H. Réserve de ' + count + ' sur ' + max);
+    potionButton.title = 'Boire une potion de soin (H)';
+  }
+  function inventory() {
+    if (!progress || hero?.isDead || changing) return;
+    updatePotions();
+    page('Arsenal d’Aldren');
+    renderArsenal({
+      panel, engine, loot, node, button, selection:selected, sort,
+      onSelect:item => { selected = item; },
+      onSort:value => { sort = value; },
+      onChange:() => { updatePotions(); saveLater(); },
+    });
+  }
+
+  // Le premier cadrage de la nouvelle zone précède la reconstruction des
+  // obstacles. Les images de stabilisation en pause ne pilotent pas la caméra.
+  async function enterZone(zone) {
+    await applyScenario(engine, zone);
+    const camera = engine.get('camera');
+    if (camera?.thirdPerson && !camera.__dead && !camera.failed) camera.snap();
+  }
+
+  function refuge() {
+    if (!progress || changing || rewardFailed || hero?.isDead || !modulesReady()) return;
+    page('Le refuge des Veilleurs');
+    renderRefuge({ panel, node, button, progress, kills, engine, depart:ossuaire, commit:()=>{
+      updatePotions();
+      quest();
+      return saveNow() ? ' Sauvegardé.' : ' ' + saveLabel();
+    }});
+  }
+  async function ossuaire(row) {
+    const r = progress.refuge;
+    if (!row || r.cible || changing || rewardFailed || kills < 1 || engine.scenario?.name !== 'dungeon') return;
+    if (canWrite() && !saveNow()) {
+      page('Voyage suspendu');
+      node(panel,'p',saveLabel());
+      return;
+    }
+    changing = true;
+    engine.vesperKeepGear = true;
+    r.cible = row.id;
+    try {
+      page('Ossuaire des échos');
+      node(panel,'p','Sur la piste de l’écho de ' + row.name + '…');
+      await enterZone('dungeon');
+      if (!modulesReady() || !progress.syncHero() ||
+          !engine.get('bestiary').entities.some(e=>e.contractTarget === row.id && !e.dead)) {
+        throw new Error('Champion absent');
+      }
+      close();
+      quest();
+    } catch (err) {
+      console.error('[vesper] Ossuaire indisponible',err);
+      rewardFailed = true;
+      choosing = true;
+      saveNotice();
+      page('Voyage interrompu');
+      node(panel,'p','Le dernier point de reprise est protégé. Recharge la page pour quitter cette zone incomplète.');
+      button(panel,'Recharger',()=>location.reload(),'vv-gold');
+    } finally {
+      changing = false;
+      engine.vesperKeepGear = false;
+      pause();
+      if (!rewardFailed) saveNow();
+    }
+  }
+  async function cross(id) {
+    if (changing || engine.vesperVictory || rewardFailed || kills < 6 || !progress || hero?.isDead || !giftById(id)) return;
+    if (!arenaFailed && engine.scenario?.name !== 'dungeon') return;
+    // En cas d’échec, le dernier état stable reste celui de la crypte.
+    if (!arenaFailed) saveNow();
+    changing = true;
+    engine.vesperKeepGear = true;
+    try {
+      engine.vesperBlessing = id;
+      progress.recompute();
+      page('Le seuil des cendres');
+      node(panel,'p','Ouverture du passage…');
+      await enterZone('boss');
+      if (!modulesReady() || engine.scenario?.name !== 'boss' || !progress.syncHero()) throw new Error(unavailable);
+      if (!engine.get('bestiary')?.entities?.some(e=>e.isBoss && !e.dead))
+        throw new Error('Seigneur des cendres absent de l’arène');
+      arenaFailed = false;
+      close();
+      quest();
+    } catch (err) {
+      console.error('[vesper] Passage interrompu',err);
+      changing = false;
+      arenaFailed = true;
+      quest();
+      page('Passage interrompu');
+      node(panel,'p','L’arène ne s’est pas ouverte correctement. Réessaie avec la même bénédiction.');
+      button(panel,'Réessayer',()=>cross(id),'vv-gold').focus();
+      if (!temporary && storage.savedAt) {
+        button(panel,'Recharger le dernier point enregistré',()=>location.reload());
+      }
+    } finally {
+      engine.vesperKeepGear = false;
+      changing = false;
+      pause();
+      if (!arenaFailed) saveNow();
+    }
+  }
+  function victory() {
+    flush();
+    page('Bilan du serment');
+    renderVictory({
+      panel, engine, loot, node, button, close, status:saveLabel(),
+      inspect:item => { selected = item; inventory(); },
+    });
+  }
+
+  function gate() {
+    if (changing || choosing || rewardFailed || !progress || hero?.isDead) return;
+    if (engine.vesperVictory) return victory();
+    if (arenaFailed) return cross(engine.vesperBlessing);
+    if (kills < 6 || engine.scenario?.name !== 'dungeon') return;
+    page('Le don des Veilleurs');
+    if (progress.refuge.cible && !progress.refuge.vaincu) {
+      node(panel,'p','Entrer dans l’arène abandonnera ton contrat en cours et sa prime.','vv-power');
+    }
+    node(panel,'p','Choisis une bénédiction pour affronter le Seigneur des cendres. Tu conserves ton sac et ton équipement. Le butin laissé au sol disparaît, sauf les reliques que tu n’as pas encore ramassées.');
+    if (loot?.pendingRewards?.length)
+      node(panel,'p','Ta relique t’attendra à l’entrée de l’arène. Utilise G pour la ramasser.','vv-power');
+    const options = node(panel,'div',null,'vv-gifts');
+    for (const gift of GIFTS) {
+      const choice = button(options,gift.name,()=>cross(gift.id));
+      node(choice,'small',giftBonus(gift));
+      const after = progress.previewBlessing(gift.id);
+      node(choice,'span',previewText(gift,progress.derived,after));
+    }
+    node(panel,'small','Aperçu avec ton équipement actuel, hors effets temporaires. Le don reste actif jusqu’à la fin du serment.');
+    if (progress.isFull) {
+      node(panel,'p','Sac plein. Tu peux libérer de la place dans l’arsenal avant de franchir le seuil.','vv-power');
+      button(panel,'Ouvrir l’arsenal',inventory);
+    }
+  }
+  async function continueRun() {
+    const saved = storage.saved;
+    if (!saved || changing || !choosing) return;
+    changing = true;
+    page('Reprise du serment');
+    node(panel,'p','Retour au dernier seuil…');
+    engine.vesperKeepGear = true;
+    engine.vesperVictory = saved.won;
+    try {
+      if (!modulesReady()) throw new Error(unavailable);
+      engine.vesperBlessing = saved.blessing;
+      progress.restoreCharacter(saved.character);
+      await enterZone(saved.zone);
+      const bestiary = engine.get('bestiary');
+      if (!modulesReady() || engine.scenario?.name !== saved.zone) throw new Error(unavailable);
+      if (saved.zone === 'dungeon' && progress.refuge.cible && !progress.refuge.vaincu &&
+          !bestiary.entities.some(e=>!e.dead && e.contractTarget === progress.refuge.cible))
+        throw new Error('Écho absent du donjon');
+      if (saved.zone === 'dungeon' && !bestiary.entities.some(e => !e.dead))
+        throw new Error('Aucune sentinelle dans la crypte');
+      const activeBoss = bestiary.entities.some(e => e.isBoss && !e.dead);
+      if ((saved.won && bestiary.entities.some(e => !e.dead)) ||
+          activeBoss !== (saved.zone === 'boss' && !saved.won))
+        throw new Error('État de l’arène incohérent');
+      loot.restoreRewards(saved.counters);
+      if (!progress.syncHero()) throw new Error('Personnage non synchronisé');
+      kills = saved.kills;
+      selected = null;
+      quest();
+      updatePotions();
+      choosing = false;
+      close();
+    } catch (err) {
+      // Ne jamais remplacer le point de reprise avec une scène à moitié chargée.
+      console.error('[vesper] Reprise interrompue',err);
+      choosing = true;
+      page('Reprise interrompue');
+      node(panel,'p','La sauvegarde reste intacte. Recharge la page pour réessayer ou choisir une partie temporaire.');
+      button(panel,'Recharger',()=>location.reload(),'vv-gold');
+    } finally {
+      engine.vesperKeepGear = false;
+      changing = false;
+      pause();
+    }
+  }
+
+  function confirmNewRun() {
+    page('Commencer un nouveau serment');
+    node(panel,'p','La nouvelle partie remplacera la sauvegarde locale de ce serment. Cette action est définitive.');
+    button(panel,'Garder ma sauvegarde',chooseRun,'vv-gold').focus();
+    button(panel,'Remplacer et commencer',()=>{
+      choosing = false;
+      // La crypte initiale est encore intacte tant que le choix est ouvert.
+      if (!saveNow()) {
+        choosing = true;
+        chooseRun();
+        return;
+      }
+      close();
+    });
+  }
+
+  function chooseRun() {
+    const saved = storage.saved;
+    page('Le serment des cendres');
+    const stage = saved.won ? 'Victoire' : saved.zone === 'boss' ? 'Seigneur des cendres' : saved.character.refuge.cible ? 'Ossuaire des échos' : 'Crypte';
+    const summary = node(panel,'section',null,'vv-save');
+    node(summary,'h3',stage + ' · Niveau ' + saved.character.level);
+    const weapon = saved.character.equipped.weapon;
+    const gift = giftById(saved.blessing);
+    const remaining = saved.counters.pending.length;
+    node(summary,'p',saved.kills + ' / 6 sentinelles · ' + number(saved.character.xp) + ' XP · ' + number(saved.character.gold) + ' or');
+    const voie = fiche('voie', saved.character.refuge.voie);
+    if (voie) node(summary,'p',voie.name + ' · ' + voie.text);
+    if (weapon) node(summary,'p',itemName(weapon) + ' · ' + RANK[weapon.rarity]).style.color = rarityInfo(weapon.rarity).text;
+    if (gift) node(summary,'p',gift.name + ' · ' + giftBonus(gift));
+    if (remaining) node(summary,'p',remaining === 1 ? 'Une relique à récupérer' : 'Deux reliques à récupérer','vv-power');
+    node(summary,'small',saveLabel());
+    node(panel,'p',saved.won
+      ? 'Retrouve ton équipement et les reliques encore dues dans l’arène libérée. B ouvre le bilan.'
+      : 'Tu reprendras à l’entrée de la zone. Les combats recommencent. Ton sac, ton équipement et les reliques encore dues sont conservés.');
+    const resume = button(panel,'Continuer',continueRun,'vv-gold');
+    resume.disabled = !modulesReady();
+    if (!resume.disabled) resume.focus();
+    button(panel,'Jouer sans sauvegarder',()=>{
+      temporary = true;
+      choosing = false;
+      saveNotice();
+      close();
+    });
+    if (!storage.blocked && modulesReady()) button(panel,'Nouvelle partie',confirmNewRun);
+  }
+
+  function help() {
+    flush();
+    page('Vesper · Pause');
+    const guide = node(panel,'div',null,'vv-guide');
+    const controls = node(guide,'section');
+    node(controls,'h3','Déplacement et visée');
+    for (const [keys, action] of [
+      ['ZQSD / WASD', 'Se déplacer dans le sens de la caméra.'],
+      ['Clic gauche', 'Marcher au sol ou frapper une cible. Maintenir pour enchaîner.'],
+      ['C', 'Alterner entre troisième personne et vue isométrique.'],
+      ['← → / bouton central', 'Tourner en troisième personne. Faire défiler la molette pour zoomer.'],
+      ['Page haut / bas', 'Régler la hauteur de vue en troisième personne.'],
+      ['V', 'Recentrer derrière le héros sans changer le zoom.'],
+      ['G / Alt', 'Ramasser à proximité / afficher plus de butin.'],
+      ['H', 'Boire la plus petite dose suffisante.'],
+      ['I / J / B', 'Ouvrir le sac / les archives et reliques / le passage ou le bilan.'],
+      ['M', 'Refuge · choisir une voie, accepter un contrat, acheter ou forger.'],
+      ['F2', 'Photo en troisième personne. Flèches pour cadrer, Maj pour affiner, Page haut / bas pour zoomer, H pour l’interface, Échap pour sortir.'],
+      ['Tab / Échap', 'Parcourir les boutons / revenir au jeu.'],
+    ]) {
+      const row = node(controls,'div');
+      node(row,'kbd',keys);
+      node(row,'span',action);
+    }
+    const skills = node(guide,'section');
+    node(skills,'h3','Compétences');
+    for (const ab of ACTIONS) {
+      const row = node(skills,'div');
+      node(row,'kbd',ab.input);
+      const cell = node(row,'span',ab.name);
+      node(cell,'small',ab.usage);
+    }
+    node(skills,'p','E · frappe lourde. F et R · autres touches pour Fissure.');
+    node(panel,'small','Reprise à l’entrée de la zone. Au sol, seules les reliques encore dues sont conservées.');
+    const checkpoint = node(panel,'section',null,'vv-save');
+    const status = node(checkpoint,'p',saveLabel());
+    status.setAttribute('role','status');
+    if (canWrite()) button(checkpoint,'Sauvegarder maintenant',()=>{
+      saveNow();
+      status.textContent = saveLabel();
+    });
+    // L’action de sauvegarde reste visible même dans une fenêtre peu haute.
+    guide.before(checkpoint);
+    button(checkpoint,'Reprendre',close,'vv-gold');
+    panel.querySelector('header button')?.focus({preventScroll:true});
+  }
+  const passage = button(strip,'Choisir le don · B',gate,'vv-gold');
+  const potionButton = button(nav,'Potion',()=>progress?.drinkPotion());
+  updatePotions();
+  button(nav,'Sac · I',inventory);
+  button(nav,'Archives · J',archives.open);
+  button(nav,'Refuge · M',refuge);
+  button(nav,'Pause',help);
+  quest();
+  const key = event => {
+    if (archives.visible || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (changing) { event.stopImmediatePropagation(); event.preventDefault(); return; }
+    if (choosing || event.isComposing) return;
+    if (arenaFailed && event.code === 'KeyB') {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (!event.repeat) gate();
+      return;
+    }
+    // Conserver la saisie, les raccourcis d’édition et la recherche des listes.
+    if (panel.open && event.target?.matches?.('input,select,textarea,[contenteditable]')) {
+      if (event.code !== 'Escape') return;
+      if (event.target.type === 'search' && event.target.value) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        event.target.value = '';
+        event.target.dispatchEvent(new Event('input', {bubbles:true}));
+        return;
+      }
+    }
+    const action = {KeyM:refuge, KeyI:inventory, KeyJ:archives.open, KeyB:gate, Escape:help}[event.code];
+    if (!action) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (event.repeat) return;
+    if (panel.open) close();
+    else action();
+  };
+  window.addEventListener('keydown',key,true);
+  document.addEventListener('vesper:archives',pause);
+  panel.addEventListener('cancel',event=>{event.preventDefault(); if(!changing) close();});
+  window.addEventListener('pagehide',flush);
+  document.addEventListener('visibilitychange',onVisibility);
+  off.push(engine.bus.on('vesper:reward-error',()=>{
+    rewardFailed = true;
+    clearTimeout(timer);
+    timer = null;
+    saveNotice();
+    quest();
+  }));
+  off.push(engine.bus.on('vesper:kill',({zone,boss,reward,entity})=>{
+    if (choosing || changing || rewardFailed || zone !== engine.scenario?.name) return;
+    if (zone === 'dungeon') kills = Math.min(6,kills+1);
+    const r = progress.refuge;
+    const contrat = zone === 'dungeon' && r.cible && !r.vaincu && entity?.contractTarget === r.cible;
+    if (contrat) {
+      const gain = prime(fiche('cible',r.cible)).or;
+      r.vaincu = true;
+      progress.addGold(gain);
+      progress.addMaterial('ironShard',2);
+      engine.bus.emit('ui:toast',{text:'Contrat rempli · ' + gain + ' or et 2 fers · Forge avec M',tier:'boss'});
+    }
+    if (boss) engine.bus.emit('ui:toast',{text:'Victoire · B pour le bilan', tier:'boss'});
+    quest();
+    saveLater(!!reward || !!contrat);
+  }));
+  off.push(engine.bus.on('loot:pickup',({item})=>{
+    if (item?.kind === 'gear') selected = item;
+    if (item?.kind === 'gear' || item?.kind === 'potion') updatePotions();
+    if (item?.relicId) quest();
+    saveLater(!!item?.relicId);
+  }));
+  off.push(engine.bus.on('vesper:potion',()=>{ updatePotions(); saveLater(); }));
+  saveNotice();
+  if (choosing) chooseRun();
+  return {dispose(){
+    flush();
+    dirty = false;
+    clearTimeout(timer);
+    window.removeEventListener('pagehide',flush);
+    document.removeEventListener('visibilitychange',onVisibility);
+    off.forEach(f=>f());
+    window.removeEventListener('keydown',key,true);
+    document.removeEventListener('vesper:archives',pause);
+    archives.dispose();
+    panel.remove();
+    strip.remove();
+  }};
+}

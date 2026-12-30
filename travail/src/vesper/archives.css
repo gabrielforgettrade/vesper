@@ -1,0 +1,266 @@
+.vesper-archives {
+  --va-gold: #dcb35e;
+  --va-bright: #f6e3a8;
+  --va-edge: #70522c;
+  --va-muted: #b6a483;
+  --va-line: #77624370;
+  --va-capitals: 'Trajan Pro', Cinzel, 'Palatino Linotype', Palatino, Georgia, serif;
+  --va-pad: clamp(14px, 3vw, 32px);
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border: none;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  height: 100dvh;
+  max-height: none;
+  background: transparent;
+  color: #e8dcc0;
+  color-scheme: dark;
+  font: 16px/1.35 'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif;
+  text-align: left;
+  user-select: text;
+  overscroll-behavior: contain;
+}
+.vesper-archives[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+.vesper-archives::backdrop { background: rgba(3, 4, 7, .83); }
+.vesper-archives [hidden] { display: none !important; }
+.vesper-archives *, .vesper-archives *::before, .vesper-archives *::after { box-sizing: border-box; }
+.vesper-archives :is(h2, h3, h4, p, ul, blockquote) { margin: 0; padding: 0; }
+.vesper-archives :is(button, input, select) {
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--va-line);
+  background: #0b0d11;
+  border-radius: 2px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 12px;
+}
+.vesper-archives :is(button, select) { cursor: pointer; }
+.vesper-archives button {
+  color: var(--va-gold);
+  font-family: var(--va-capitals);
+  background: linear-gradient(#26272a, #141519);
+  touch-action: manipulation;
+}
+.vesper-archives button:hover { color: var(--va-bright); border-color: var(--va-gold); }
+.vesper-archives :focus-visible { outline: 2px solid var(--va-bright); outline-offset: -2px; }
+.vesper-archives .va-frame {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(950px, 100%);
+  height: min(780px, 100%);
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #b28c3c;
+  outline: 1px solid #4a3413;
+  outline-offset: 3px;
+  background:
+    radial-gradient(ellipse at top, #48311650, transparent 42%),
+    linear-gradient(115deg, #181a1f, #101216 55%, #15181c);
+  box-shadow: inset 0 0 0 4px #0c0e11, inset 0 0 0 5px #463726,
+              inset 0 0 72px #0009, 0 4px 60px #000;
+}
+.vesper-archives .va-head, .vesper-archives .va-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px var(--va-pad) 16px;
+}
+.vesper-archives .va-head > svg { width: 46px; color: var(--va-gold); }
+.vesper-archives .va-head h2 {
+  font: 600 clamp(19px, 3.1vw, 29px)/1.2 var(--va-capitals);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 1px #000, 0 0 22px #b77b2445;
+  color: var(--va-bright);
+}
+.vesper-archives .va-edition { color: var(--va-muted); margin-top: 4px; letter-spacing: .055em; font-size: 14px; }
+.vesper-archives .va-close { display: grid; place-items: center; margin-left: auto; width: 42px; flex-shrink: 0; }
+.vesper-archives .va-index {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  padding: 0 var(--va-pad);
+}
+.vesper-archives .va-groups { display: flex; flex-wrap: nowrap; gap: 4px; }
+.vesper-archives .va-groups button {
+  position: relative;
+  flex: 1 1 auto;
+  font-size: clamp(12px, 1.5vw, 14px);
+  letter-spacing: .045em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  padding: 11px 6px;
+  color: #d8c8a4;
+}
+.vesper-archives .va-groups span { color: var(--va-muted); margin-left: 2px; font-variant-numeric: tabular-nums; }
+.vesper-archives button[aria-pressed="true"] {
+  border-color: #bb8e46;
+  color: var(--va-bright);
+  background: linear-gradient(#3d301e, #1d1814);
+  box-shadow: inset 0 -2px 0 #976526;
+}
+.vesper-archives button[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  width: 7px; height: 7px;
+  bottom: -4px; left: calc(50% - 4px);
+  background: var(--va-bright);
+  border: 1px solid #986f30;
+  transform: rotate(45deg);
+}
+.vesper-archives .va-tools { display: flex; gap: 10px; margin-top: 16px; }
+.vesper-archives .va-compact { display: none; }
+.vesper-archives .va-query { position: relative; flex: 1; min-width: 0; }
+.vesper-archives .va-query svg { position: absolute; top: calc(50% - 9px); left: 12px; pointer-events: none; color: #c6ac79; }
+.vesper-archives .va-query input { width: 100%; height: 100%; padding-left: 42px; }
+.vesper-archives .va-query input::placeholder { color: #aeaa9e; opacity: 1; }
+.vesper-archives .va-types { width: 30%; }
+.vesper-archives .va-meta { display: flex; align-items: center; gap: 12px; min-height: 41px; }
+.vesper-archives .va-reset { font-size: 13px; padding: 3px 9px; min-height: 30px; }
+.vesper-archives .va-count {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #c6b795;
+  font-size: 14px;
+  padding: 11px 0;
+  letter-spacing: .055em;
+}
+.vesper-archives .va-count::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--va-edge), transparent);
+}
+.vesper-archives .va-results, .vesper-archives .va-credits {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #8a6b37 #14161b;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+.vesper-archives .va-results { list-style: none; background: #06070a60; }
+.vesper-archives .va-entry {
+  display: grid;
+  grid-template-columns: 94px minmax(0, 1.25fr) minmax(0, 1fr) 54px;
+  gap: 10px;
+  align-items: center;
+  padding: 13px;
+  border-bottom: 1px solid #66573755;
+  overflow-wrap: anywhere;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
+}
+.vesper-archives .va-entry:nth-child(even) { background: #8e97a30b; }
+.vesper-archives .va-entry:hover { background: #b28c3c15; }
+.vesper-archives .va-label {
+  color: var(--va-gold);
+  font: 11px/1.4 var(--va-capitals);
+  letter-spacing: .095em;
+  text-transform: uppercase;
+}
+.vesper-archives .va-name { font-size: 17px; color: #ede1c3; }
+.vesper-archives .va-original { display: block; font-size: 14px; font-style: italic; color: var(--va-muted); }
+.vesper-archives .va-stats { font-size: 15px; color: #c8bfa8; }
+.vesper-archives .va-page { text-align: right; font-size: 14px; color: #b3a78d; font-variant-numeric: tabular-nums; }
+.vesper-archives .va-empty { align-self: center; text-align: center; }
+.vesper-archives .va-empty button { margin-top: 10px; }
+.vesper-archives .va-credits {
+  margin: 0 var(--va-pad);
+  border-top: 1px solid var(--va-edge);
+  padding: 16px clamp(12px, 4vw, 56px);
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.vesper-archives .va-credits :is(h3, h4) { font-family: var(--va-capitals); letter-spacing: .08em; color: var(--va-gold); }
+.vesper-archives .va-credits :is(p, h4, blockquote) { margin-top: 14px; }
+.vesper-archives .va-credits blockquote {
+  padding: 8px 16px;
+  border-left: 2px solid var(--va-edge);
+  font-size: 16px;
+  color: #d8c8a4;
+}
+.vesper-archives .va-foot {
+  justify-content: space-between;
+  padding-block: 12px 16px;
+  border-top: 1px solid var(--va-line);
+  font-size: 15px;
+}
+.vesper-archives .va-foot span { color: var(--va-muted); font-style: italic; }
+
+.vesper-archives .va-mit { white-space: pre-line; }
+.vesper-archives .va-see-relic {
+  display: block; margin-top: 7px; padding: 5px 8px;
+  font-size: 14px; text-align: left; min-height: 32px;
+}
+.vesper-archives .va-relics {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start; gap: 10px; padding: 4px 8px 8px 4px;
+  background: transparent;
+}
+.vesper-archives .va-relic {
+  padding: 14px; overflow-wrap: anywhere; border: 1px solid var(--va-line);
+  background: linear-gradient(145deg, #32271d, #141418 80%); border-top-color: var(--va-edge);
+}
+.vesper-archives .va-relic-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+.vesper-archives .va-relic h3 { font: 500 19px/1.3 var(--va-capitals); color: var(--va-bright); }
+.vesper-archives .va-relic-head span { font-size: 14px; color: #ffbd84; }
+.vesper-archives .va-relic-head .va-kept { color: #b5deb0; }
+.vesper-archives .va-relic p { margin-top: 8px; }
+.vesper-archives .va-kind, .vesper-archives .va-reference { color: #c0b397; font-size: 14px; }
+.vesper-archives .va-effect { color: #f0c27a; }
+.vesper-archives .va-flavour { font-style: italic; font-size: 15px; }
+.vesper-archives .va-reference { display: block; margin-top: 12px; border-top: 1px solid var(--va-line); padding-top: 8px; }
+
+@media (max-width: 950px), (max-height: 540px) {
+  .vesper-archives .va-index { grid-template-rows: auto auto minmax(0, 1fr); }
+  .vesper-archives .va-groups, .vesper-archives .va-head > svg { display: none; }
+  .vesper-archives .va-tools { gap: 6px; flex-wrap: wrap; margin-top: 0; }
+  .vesper-archives .va-compact { display: block; width: 32%; }
+  .vesper-archives .va-types { width: 27%; }
+  .vesper-archives .va-head { gap: 8px; padding-block: 14px 10px; }
+  .vesper-archives .va-head h2 { font-size: clamp(16px, 4.5vw, 21px); letter-spacing: .06em; }
+  .vesper-archives .va-count { padding: 6px 0; }
+  .vesper-archives .va-foot { padding-block: 8px 12px; }
+  .vesper-archives .va-foot button { flex-shrink: 0; }
+}
+@media (max-width: 640px) {
+  .vesper-archives .va-relics { grid-template-columns: minmax(0,1fr); }
+  .vesper-archives .va-query { flex-basis: 100%; order: -1; }
+  .vesper-archives .va-tools select { flex: 1; width: auto; font-size: 15px; padding-inline: 6px; }
+  .vesper-archives .va-foot { font-size: 13px; gap: 6px; }
+  .vesper-archives .va-entry {
+    grid-template-columns: minmax(0, 1fr) 56px;
+    gap: 3px;
+    padding: 10px 8px;
+    contain-intrinsic-size: auto 70px;
+  }
+  .vesper-archives .va-page { grid-area: 1 / 2; }
+  .vesper-archives .va-name, .vesper-archives .va-stats { grid-column: 1 / -1; }
+  .vesper-archives .va-original { display: inline; margin-left: 5px; }
+}
+@media (max-height: 450px) {
+  .vesper-archives { padding-block: 5px; }
+  .vesper-archives .va-head, .vesper-archives .va-foot { padding-block: 6px; }
+  .vesper-archives .va-edition { display: none; }
+  .vesper-archives .va-meta { min-height: 30px; }
+  .vesper-archives .va-count { font-size: 13px; padding-block: 2px; }
+  .vesper-archives :is(button, select, input) { min-height: 34px; padding-block: 4px; }
+}
